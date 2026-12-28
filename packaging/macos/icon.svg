@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="#1f9d6b"/>
+    <!-- branch -->
+    <path d="M60 762 C300 716 640 726 980 668 L980 740 C640 796 320 784 60 834 Z" fill="#111"/>
+    <g stroke="#111" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <!-- tail: a spiral -->
+      <path d="M716 520 C836 500 880 590 838 668 C800 736 696 726 682 654 C672 596 736 566 772 602 C800 632 774 668 744 656" fill="none" stroke-width="66"/>
+      <path d="M700 522 C836 500 880 590 838 668 C800 736 696 726 682 654 C672 596 736 566 772 602 C800 632 774 668 744 656" fill="none" stroke="#efe9dc" stroke-width="36"/>
+      <!-- far legs -->
+      <path d="M452 640 L420 700 L452 752" fill="none" stroke-width="58"/>
+      <path d="M452 640 L420 700 L452 752" fill="none" stroke="#b9b3a5" stroke-width="28"/>
+      <!-- body, head and casque -->
+      <path d="M168 528 C176 492 214 462 262 434 C284 372 338 292 424 262 C436 300 444 334 442 368 C520 320 640 344 706 430 C742 478 754 540 724 584 C680 646 560 678 470 664 C420 656 388 630 370 596 C300 612 214 596 178 570 C166 560 164 544 168 528 Z" fill="#efe9dc"/>
+      <!-- near legs -->
+      <path d="M404 628 L352 690 L372 762" fill="none" stroke-width="66"/>
+      <path d="M404 624 L352 690 L372 762" fill="none" stroke="#efe9dc" stroke-width="34"/>
+      <path d="M622 626 L664 684 L618 744" fill="none" stroke-width="66"/>
+      <path d="M618 620 L664 684 L618 744" fill="none" stroke="#efe9dc" stroke-width="34"/>
+      <!-- mouth and cheek -->
+      <path d="M178 548 C236 558 296 548 344 516" fill="none" stroke-width="12"/>
+      <path d="M430 392 C452 450 436 530 376 592" fill="none" stroke-width="12"/>
+      <path d="M306 402 C340 352 376 318 412 296" fill="none" stroke-width="12"/>
+    </g>
+    <!-- bands, as frames of a film -->
+    <g fill="#111">
+      <path d="M494 366 C520 440 520 540 490 646 L526 652 C558 548 556 442 534 358 Z"/>
+      <path d="M578 362 C602 440 602 540 572 648 L608 642 C640 548 640 452 622 374 Z"/>
+      <path d="M660 402 C680 466 678 548 656 612 L688 598 C708 546 710 486 696 430 Z"/>
+    </g>
+    <!-- eye -->
+    <circle cx="312" cy="476" r="56" fill="#111"/>
+    <circle cx="312" cy="476" r="42" fill="#efe9dc"/>
+    <circle cx="302" cy="478" r="22" fill="#111"/>
+    <circle cx="295" cy="470" r="7" fill="#efe9dc"/>
+    <circle cx="188" cy="520" r="7" fill="#111"/>
+  </g>
+</svg>

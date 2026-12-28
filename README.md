@@ -4,7 +4,7 @@ A batch media encoder in the style of the [ArtCraft](https://github.com/storytol
 suite's shared libraries. *EncodeCraft* is a working title.
 
 **Status:** the conversion engine, a command line, and the app window with its queue, presets, downloads and watched
-folders in English and German. There is no installer yet.
+folders in English and German. A disk image for the Mac is built by hand or by GitHub.
 
 ## What works
 
@@ -55,6 +55,12 @@ cargo build --release
 
 The output lands beside the source unless `--output` says otherwise. Existing files stay untouched without
 `--overwrite`, and an output appears only once it is complete.
+
+### As a Mac app
+
+On a Mac, `packaging/macos/package.sh` builds `target/dist/EncodeCraft-<version>.dmg` for Apple and Intel processors.
+The *Mac package* workflow does the same on GitHub and keeps the image with its run. The app is not notarized by Apple
+yet, so macOS stops it at the first start: open *System Settings*, *Privacy & Security* and choose *Open Anyway*.
 
 ## Layout
 

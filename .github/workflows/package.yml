@@ -1,0 +1,55 @@
+name: Mac package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, mac-package]
+    paths: [packaging/macos/**, .github/workflows/package.yml]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  mac:
+    name: macOS
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*/release
+          key: package-${{ hashFiles('Cargo.lock') }}
+      - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: packaging/macos/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EncodeCraft for Mac
+          path: target/dist/*.dmg
+          if-no-files-found: error
+      # The app from the image has to open its window and stay open.
+      - name: Start it
+        run: |
+          hdiutil attach target/dist/*.dmg -mountpoint /tmp/image -nobrowse -quiet
+          ditto /tmp/image/EncodeCraft.app /tmp/EncodeCraft.app
+          codesign --verify --strict --deep /tmp/EncodeCraft.app
+          lipo -archs /tmp/EncodeCraft.app/Contents/MacOS/EncodeCraft
+          say -o /tmp/hello.aiff "Hello"
+          open -a /tmp/EncodeCraft.app /tmp/hello.aiff
+          sleep 15
+          screencapture -x /tmp/window.png || true
+          pgrep -x EncodeCraft
+          ls -R ~/Library/Logs/DiagnosticReports | grep -i encode && exit 1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window
+          path: /tmp/window.png
+          if-no-files-found: ignore
