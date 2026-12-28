@@ -44,7 +44,10 @@ jobs:
           say -o /tmp/hello.aiff "Hello"
           open -a /tmp/EncodeCraft.app /tmp/hello.aiff
           sleep 15
-          screencapture -x /tmp/window.png || true
+          screencapture -x /tmp/window.png
+          # Also in the log, for those who can read only that.
+          sips -s format jpeg -s formatOptions 50 -Z 1100 /tmp/window.png --out /tmp/window.jpg >/dev/null
+          echo "window.jpg: $(base64 -i /tmp/window.jpg | tr -d '\n')"
           pgrep -x EncodeCraft
           ls -R ~/Library/Logs/DiagnosticReports | grep -i encode && exit 1 || true
       - uses: actions/upload-artifact@v4
