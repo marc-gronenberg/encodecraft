@@ -3,7 +3,7 @@ name: Mac package
 on:
   workflow_dispatch:
   push:
-    branches: [main, mac-package]
+    branches: [main]
     paths: [packaging/macos/**, .github/workflows/package.yml]
 
 permissions:
