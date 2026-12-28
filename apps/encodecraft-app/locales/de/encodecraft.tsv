@@ -4,19 +4,16 @@
 @plural	{n} folder watched|{n} folders watched	{n} Ordner überwacht|{n} Ordner überwacht
 @plural	{n} file waiting|{n} files waiting	{n} Datei wartet|{n} Dateien warten
 @plural	{n} file failed|{n} files failed	{n} Datei fehlgeschlagen|{n} Dateien fehlgeschlagen
+@plural	Show {n} hidden place|Show {n} hidden places	{n} ausgeblendeten Ort zeigen|{n} ausgeblendete Orte zeigen
 @plural	{n} s|{n} s	{n} s|{n} s
 	Queue	Warteschlange
 	Settings	Einstellungen
-	Add files, or drop them on this window.	Füge Dateien hinzu oder ziehe sie in dieses Fenster.
 	Add to the queue	Zur Warteschlange hinzufügen
-	Select a file in the queue to change its settings.	Wähle eine Datei in der Warteschlange aus, um ihre Einstellungen zu ändern.
 	Converting {name}	{name} wird umgewandelt
 	The queue is finished.	Die Warteschlange ist fertig.
-	New files	Neue Dateien
 	Custom	Eigene Einstellungen
 	Preset	Vorgabe
 	My presets	Meine Vorgaben
-	Source	Quelle
 	Reading the file…	Datei wird gelesen…
 	Picture	Bild
 	Sound	Ton
@@ -42,7 +39,6 @@
 	No sound	Kein Ton
 	File	Datei
 	Folder	Ordner
-	Beside the source	Neben der Quelle
 	The settings cannot change while the file is converted.	Während die Datei umgewandelt wird, lassen sich die Einstellungen nicht ändern.
 	The source is interlaced. Its lines were kept as they are.	Die Quelle hat Halbbilder. Sie wurden unverändert übernommen.
 	The source has transparency, which this format cannot hold.	Die Quelle hat Transparenz, die dieses Format nicht speichern kann.
@@ -71,12 +67,10 @@
 	A setting does not fit: {detail}	Eine Einstellung passt nicht: {detail}
 	Converting failed: {detail}	Umwandeln fehlgeschlagen: {detail}
 	Reading or writing failed: {detail}	Lesen oder Schreiben fehlgeschlagen: {detail}
-	Add Files…	Dateien hinzufügen…
 	Choose Output Folder…	Ausgabeordner wählen…
 	Save Beside the Source	Neben der Quelle sichern
 	Start Queue	Warteschlange starten
 	Stop Queue	Warteschlange stoppen
-	Add Another Output	Weitere Ausgabe hinzufügen
 	Show Output	Ausgabe anzeigen
 	Clear Finished	Fertige entfernen
 	Save Preset…	Vorgabe sichern…
@@ -92,11 +86,8 @@
 	AAC, high quality	AAC, hohe Qualität
 	WAV, uncompressed	WAV, unkomprimiert
 	FLAC, lossless	FLAC, verlustfrei
-	Destinations	Ausgaben
 	Ready	Bereit
-	Encoding {n}%	{n} % umgewandelt
 	Done	Fertig
-	Failed: {e}	Fehlgeschlagen: {e}
 	{label} failed	{label} fehlgeschlagen
 	Cancelled	Abgebrochen
 	{time} left	noch {time}
@@ -168,7 +159,6 @@
 	MPEG-4 in AVI, for old players	MPEG-4 in AVI, für alte Player
 	Download from Link…	Per Link herunterladen…
 	Add Watched Folder…	Überwachten Ordner hinzufügen…
-	Watched Folders…	Überwachte Ordner…
 	Download	Herunterladen
 	Link	Link
 	Video with sound	Video mit Ton
@@ -187,8 +177,6 @@
 	Downloading	Wird heruntergeladen
 	Downloading {name}	{name} wird heruntergeladen
 	Watched Folders	Überwachte Ordner
-	New files in “{name}” are now converted by themselves. The results go to the folder “EncodeCraft” in it.	Neue Dateien in „{name}“ werden jetzt von selbst umgewandelt. Die Ergebnisse landen darin im Ordner „EncodeCraft“.
-	Do not watch any more	Nicht mehr überwachen
 	A file is still being converted or downloaded.	Eine Datei wird noch umgewandelt oder heruntergeladen.
 	Continue	Weitermachen
 	The download failed: {detail}	Das Herunterladen ist fehlgeschlagen: {detail}
@@ -196,3 +184,117 @@
 	This is a live stream. It can be downloaded once it is over.	Das ist ein Livestream. Er lässt sich herunterladen, sobald er vorbei ist.
 	yt-dlp is missing. Choose Download from Link again to get it.	yt-dlp fehlt. Wähle noch einmal „Per Link herunterladen“, um es zu laden.
 	Content	Inhalt
+	Media Browser	Medienbrowser
+	Preset Browser	Vorgabenbrowser
+	Encoding	Codierung
+	Folders	Ordner
+	Files	Dateien
+	Choose a folder to see its video and sound files.	Wähle einen Ordner, um seine Video- und Tondateien zu sehen.
+	Reading the folder…	Ordner wird gelesen…
+	This folder cannot be read.	Dieser Ordner lässt sich nicht lesen.
+	No video or sound files in this folder.	In diesem Ordner sind keine Video- oder Tondateien.
+	Search presets	Vorgaben durchsuchen
+	No preset has this name.	Keine Vorgabe heißt so.
+	Video	Video
+	Preset Name	Vorgabenname
+	Frame Size	Bildgröße
+	Output File	Ausgabedatei
+	Output Folder	Ausgabeordner
+	Skipped	Übersprungen
+	Auto-Encode Watched Folders	Überwachte Ordner automatisch codieren
+	Add a folder. New files in it join the queue by themselves.	Füge einen Ordner hinzu. Neue Dateien darin kommen von selbst in die Warteschlange.
+	Export Settings	Exporteinstellungen
+	Export Settings…	Exporteinstellungen…
+	Audio	Audio
+	channels like the source	Kanäle wie die Quelle
+	Preview	Vorschau
+	Nothing is being encoded.	Derzeit wird nichts codiert.
+	Source: {name}	Quelle: {name}
+	Output: {name}	Ausgabe: {name}
+	Elapsed: {time}	Verstrichen: {time}
+	Remaining: {time}	Verbleibend: {time}
+	Estimating the time left…	Restzeit wird geschätzt…
+	Add sources, or drop files on this window.	Füge Quellen hinzu oder ziehe Dateien in dieses Fenster.
+	New files in “{name}” now join the queue by themselves. The results go to the folder “EncodeCraft” in it.	Neue Dateien in „{name}“ kommen jetzt von selbst in die Warteschlange. Die Ergebnisse landen darin im Ordner „EncodeCraft“.
+	Add Source…	Quelle hinzufügen…
+	Remove Watched Folder	Überwachten Ordner entfernen
+	Duplicate	Duplizieren
+	Remove from Queue	Aus der Warteschlange entfernen
+	Reset Status	Status zurücksetzen
+	Skip	Überspringen
+	Apply Preset	Vorgabe anwenden
+	Reset Workspace	Arbeitsbereich zurücksetzen
+	Resize panels	Bereiche in der Größe ändern
+	Show {pane}	{pane} einblenden
+	Hide {pane}	{pane} ausblenden
+	Panels	Bereiche
+	Resize panel window	Bereichsfenster in der Größe ändern
+	Move tab group	Registergruppe verschieben
+	Move panel column	Bereichsspalte verschieben
+	Collapse column to icons	Spalte auf Symbole verkleinern
+	Expand column	Spalte ausklappen
+	Show in two columns	In zwei Spalten zeigen
+	Show in one column	In einer Spalte zeigen
+	Move panel window	Bereichsfenster verschieben
+	Close panel window	Bereichsfenster schließen
+	Panel Menu	Bereichsmenü
+	Click to show {panel}	Klicken, um {panel} zu zeigen
+	Float	Lösen
+	Collapse panel to icon	Bereich auf Symbol verkleinern
+	Close {name}	{name} schließen
+	Choose a workspace	Arbeitsbereich wählen
+	Workspace	Arbeitsbereich
+	Pane options	Bereichsoptionen
+	Columns	Spalten
+	Reset Columns	Spalten zurücksetzen
+	Expand {row}	{row} aufklappen
+	Collapse {row}	{row} zuklappen
+	Expand (Alt-click: all groups)	Aufklappen (Alt-Klick: alle Gruppen)
+	Collapse (Alt-click: all groups)	Zuklappen (Alt-Klick: alle Gruppen)
+	More ({row})	Mehr ({row})
+	Menu bar	Menüleiste
+	Search menus	Menüs durchsuchen
+	No matching commands	Keine passenden Befehle
+	Tab Group	Registergruppe
+	Move Panel To	Bereich verschieben nach
+	Auto-Collapse Iconic Panels	Symbolbereiche automatisch zuklappen
+	Expand	Ausklappen
+	Collapse to Icons	Auf Symbole verkleinern
+	Expand Panels	Bereiche ausklappen
+	Close Tab Group	Registergruppe schließen
+	Maximize Frame	Bereich maximieren
+	Restore Frame	Bereich wiederherstellen
+	Show All Menu Items	Alle Menüpunkte zeigen
+	Commands	Befehle
+	Clear	Leeren
+	Presets	Vorgaben
+	Slider	Schieberegler
+	{field} slider	Schieberegler {field}
+	Mixed	Verschieden
+	An integer between {low} and {high} is required. Closest value inserted.	Nötig ist eine ganze Zahl von {low} bis {high}. Der nächste Wert wurde eingesetzt.
+	A value between {low} and {high} is required. Closest value inserted.	Nötig ist ein Wert von {low} bis {high}. Der nächste Wert wurde eingesetzt.
+	A number between {low} and {high} is required. Closest value inserted.	Nötig ist eine Zahl von {low} bis {high}. Der nächste Wert wurde eingesetzt.
+	Invalid numeric entry. An integer between {low} and {high} is required. Previous value inserted.	Ungültige Zahl. Nötig ist eine ganze Zahl von {low} bis {high}. Der vorige Wert wurde eingesetzt.
+	Invalid numeric entry. A value between {low} and {high} is required. Previous value inserted.	Ungültige Zahl. Nötig ist ein Wert von {low} bis {high}. Der vorige Wert wurde eingesetzt.
+	Invalid numeric entry. A number between {low} and {high} is required. Previous value inserted.	Ungültige Zahl. Nötig ist eine Zahl von {low} bis {high}. Der vorige Wert wurde eingesetzt.
+	Invalid numeric entry. A number between {low} and {high} is required. Restored last valid value.	Ungültige Zahl. Nötig ist eine Zahl von {low} bis {high}. Der letzte gültige Wert wurde eingesetzt.
+	Places	Orte
+	Volumes	Laufwerke
+	Network	Netzwerk
+	Recent Folders	Zuletzt benutzte Ordner
+	(none)	(keine)
+	Home	Benutzerordner
+	Desktop	Schreibtisch
+	Documents	Dokumente
+	Downloads	Downloads
+	Pictures	Bilder
+	Movies	Filme
+	Music	Musik
+	Keep in Places	In den Orten behalten
+	Add to Favorites	Zu den Favoriten hinzufügen
+	Remove from Places	Aus den Orten entfernen
+	Show in Finder	Im Finder zeigen
+	Show in File Manager	Im Dateimanager zeigen
+	Clear Recent Folders	Zuletzt benutzte Ordner leeren
+	Restore All	Alle wiederherstellen
+	Loading…	Wird geladen…

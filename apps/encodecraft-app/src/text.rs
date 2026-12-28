@@ -1,6 +1,6 @@
 use crate::words::{AppWords, ErrorWords};
 use craft::ui::runtime::env::{Env, WordTemplate};
-use encodecraft_core::{Error, MediaInfo, OutputFormat, Warning};
+use encodecraft_core::{Channels, Error, MediaInfo, OutputFormat, Settings, Warning};
 use std::path::Path;
 use std::time::Duration;
 
@@ -76,11 +76,49 @@ pub fn warning(env: &Env, warning: Warning) -> String {
     }
 }
 
+/// What a select holds for settings that are no preset; no preset can have this name.
+pub const NO_PRESET: &str = "\0";
+
+pub fn duration(env: &Env, seconds: f64) -> String {
+    craft::timeline::ui::format_eta(env, Duration::from_secs_f64(seconds.max(0.0)))
+}
+
+/// What the settings make, a line each for the picture and the sound.
+pub fn settings(env: &Env, settings: &Settings) -> String {
+    let words = env.words::<AppWords>();
+    let format = env.format();
+    let mut lines = Vec::new();
+    if settings.format.has_video() {
+        let size = settings.max_size.map(|(w, h)| format!("{w} × {h}"));
+        let rate = settings.frame_rate.map(|rate| words.fps.fill(&[("n", &format.number(rate.as_f64(), decimals(rate.as_f64())))]));
+        let mut parts = vec![format_name(settings.format).to_owned()];
+        if size.is_none() && rate.is_none() {
+            parts.push(words.like_source.as_str().to_owned());
+        }
+        parts.extend(size.into_iter().chain(rate));
+        lines.push(parts.join(", "));
+    }
+    let mut parts = Vec::new();
+    if !settings.format.has_video() {
+        parts.push(format_name(settings.format).to_owned());
+    }
+    if settings.format.has_audio_rate() {
+        parts.push(format!("{} kbit/s", format.integer(settings.audio_kbps)));
+    }
+    parts.push(match settings.channels {
+        Channels::Source => words.sound_like_source.as_str().to_owned(),
+        Channels::Stereo => words.stereo.as_str().to_owned(),
+        Channels::Mono => words.mono.as_str().to_owned(),
+    });
+    lines.push(parts.join(", "));
+    lines.join("\n")
+}
+
 /// The picture and the sound of a source, a line each.
 pub fn media(env: &Env, info: &MediaInfo) -> Vec<String> {
     let words = env.words::<AppWords>();
     let format = env.format();
-    let duration = craft::timeline::ui::format_eta(env, Duration::from_secs_f64(info.seconds.max(0.0)));
+    let duration = duration(env, info.seconds);
     let mut lines = Vec::new();
     if let Some(video) = &info.video {
         let hdr = if video.hdr { ", HDR" } else { "" };

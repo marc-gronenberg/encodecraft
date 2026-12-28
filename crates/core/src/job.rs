@@ -1,5 +1,5 @@
 use crate::movie::{Movie, SoundKind};
-use crate::picture::{fitted, prepare};
+use crate::picture::{Preview, fitted, prepare, preview};
 use crate::sound::Sound;
 use crate::source::{Colour, Source, VideoTrack};
 use crate::timing::FrameRate;
@@ -13,6 +13,8 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// Audio frames handled at a time.
 pub(crate) const BLOCK: usize = 4096;
@@ -20,6 +22,9 @@ pub(crate) const AAC_RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100,
 pub(crate) const AC3_RATES: [u32; 3] = [48_000, 44_100, 32_000];
 pub(crate) const OPUS_RATES: [u32; 1] = [48_000];
 pub(crate) const MP3_RATES: [u32; 6] = [48_000, 44_100, 32_000, 24_000, 22_050, 16_000];
+
+/// How often a running job shows the picture it has reached.
+const PREVIEW_EVERY: Duration = Duration::from_millis(500);
 
 /// One file to convert.
 #[derive(Clone, Debug)]
@@ -36,6 +41,7 @@ pub struct Job {
 pub struct Control {
     cancelled: AtomicBool,
     progress: AtomicU32,
+    preview: Mutex<Option<Arc<Preview>>>,
 }
 
 impl Control {
@@ -50,6 +56,15 @@ impl Control {
 
     pub(crate) fn set(&self, done: f64) {
         self.progress.store((done as f32).to_bits(), Ordering::Relaxed);
+    }
+
+    /// The picture the job has reached, once there is one; sound has none.
+    pub fn preview(&self) -> Option<Arc<Preview>> {
+        self.preview.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn show(&self, preview: Preview) {
+        *self.preview.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(preview));
     }
 
     /// Fails once [`Control::cancel`] was called.
@@ -165,6 +180,25 @@ fn write_audio(source: &Source, settings: &Settings, file: File, control: &Contr
         AudioOut::Ogg(writer) => writer.finish()?,
     }
     Ok(Report { seconds: frames as f64 / f64::from(sound.sample_rate), video_frames: 0, size: None, bytes: 0, hardware: false, warnings: Vec::new() })
+}
+
+/// The first picture of a film, small; `None` for a file without one.
+pub fn first_picture(path: &Path) -> Result<Option<Preview>> {
+    let source = Source::open(path)?;
+    let Some(video) = &source.video else { return Ok(None) };
+    let (send, frames) = sync_channel(1);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // Owned here, so that the decoder ends once the first picture is taken.
+            let send = send;
+            decode(&source, video, &send);
+        });
+        let first = frames.into_iter().next().transpose()?;
+        let Some((frame, _)) = first else { return Ok(None) };
+        let stated = Colour { primaries: frame.color.primaries, transfer: frame.color.transfer, matrix: frame.color.matrix };
+        let colour = video.colour.or(stated).or(Colour::assumed(frame.width().min(frame.height())));
+        preview(&frame, video, colour).map(Some)
+    })
 }
 
 /// Decodes the whole track into `out`. Ends early, without an error, when the receiver is gone.
@@ -289,6 +323,7 @@ fn encode_movie(
     // Picture 0 is written already.
     let mut number = 1i64;
     let mut begun = false;
+    let mut previewed: Option<Instant> = None;
     // Each output frame shows the source frame current at its middle, so small timing jitter
     // neither drops nor repeats a picture.
     loop {
@@ -313,6 +348,10 @@ fn encode_movie(
         }
         match next {
             Some((frame, _)) => {
+                if previewed.is_none_or(|at| at.elapsed() >= PREVIEW_EVERY) {
+                    control.show(preview(&frame, video, colour)?);
+                    previewed = Some(Instant::now());
+                }
                 shown = Some(frame);
                 // The first picture is prepared already.
                 if std::mem::replace(&mut begun, true) {

@@ -2865,7 +2865,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "encodecraft-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft",
  "craft-i18n-build",
@@ -2879,12 +2879,13 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "tempfile",
+ "toml",
  "web-time",
 ]
 
 [[package]]
 name = "encodecraft-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "encodecraft-core",
@@ -2894,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "encodecraft-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft-audio",
  "craft-audio-dsp",
@@ -2910,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "encodecraft-fetch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encodecraft-core",
  "serde_json",
@@ -2921,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "encodecraft-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-media",
@@ -2931,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "encodecraft-queue"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encodecraft-core",
  "serde",

@@ -23,8 +23,9 @@ mod timing;
 mod video_out;
 
 pub use error::{Error, Result};
-pub use job::{Control, Job, Report, Warning, convert};
+pub use job::{Control, Job, Report, Warning, convert, first_picture};
 pub use join::{join, sound_of};
+pub use picture::Preview;
 pub use settings::{Channels, Container, DnxProfile, HapProfile, OutputFormat, ProResProfile, RateChoice, Settings, Speed, VideoRate};
 pub use source::{AudioSummary, MediaInfo, VideoSummary, probe};
 pub use timing::FrameRate;

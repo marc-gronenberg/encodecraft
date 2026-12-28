@@ -37,6 +37,7 @@ craft-i18n-build = { workspace = true }
 craft = { workspace = true, features = ["ui-testing", "ui-snapshot", "suite"] }
 image = { workspace = true }
 tempfile = { workspace = true }
+toml = { workspace = true }
 
 [[test]]
 name = "it"

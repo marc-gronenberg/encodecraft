@@ -1,25 +1,28 @@
 use crate::commands::AppCommand;
+use crate::export_dialog::{self, Export};
 use crate::i18n::{I18N, language};
+use crate::media_panel::Media;
 use crate::menus::Menus;
 use crate::prefs::Prefs;
+use crate::presets_panel::{Group, PresetRow};
+use crate::text;
 use crate::words::AppWords;
-use crate::{edit, queue_panel, settings_panel, text};
+use crate::workspace::{self, Pane, Panes, Specs};
 use craft::behavior::Selection;
+use craft::behavior::dock::{PanelState, Permissions, Workspace};
 use craft::dialogs::service::{FilePanels, FileService};
 use craft::host::{AppInfo, Host, PickId, PickRequest, Wake};
 use craft::menu::{CommandRef, LanguageChoice, ThemeChoice};
 use craft::platform::open::Intake;
 use craft::settings::{LoadReport, Location, SaveStatus, SettingsStore};
-use craft::timeline::ui::RenderItemId;
 use craft::ui::bars::{Bar, BarKind};
-use craft::ui::buttons::Button;
-use craft::ui::contract::{Bind, BodyCx, CommandSet as _, Entry, Props as _, Show as _, ShowContainer as _, Sizing, Tracked};
+use craft::ui::contract::{Bind, BodyCx, CommandSet as _, Entry, Show as _, ShowContainer as _, Tracked};
 use craft::ui::dialog::{DialogHost, DialogResult, PromptChoice, StandardPrompt};
 use craft::ui::display::Text;
-use craft::ui::form::Field;
+use craft::ui::docking::{DockConfig, DockEvent};
 use craft::ui::layout_components::Stack;
+use craft::ui::patterns::dock::DockArea;
 use craft::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamKind};
-use craft::ui::pickers::Select;
 use craft::ui::popover::DropVeil;
 use craft::ui::runtime::commands::{CommandInput, CommandState, CommandStates, resolve};
 use craft::ui::runtime::env::{Env, RootEnv, WindowKey};
@@ -30,11 +33,12 @@ use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::app::ShellApp;
 use craft::ui::shell::embed::CloseDecision;
 use craft::ui::shell::{AppShell, SuiteFollow, Title, TitleBar};
-use egui::{Context, Rect, Ui, ViewportId, pos2};
+use egui::{Context, Ui, ViewportId};
 use encodecraft_core::{OutputFormat, Settings};
 use encodecraft_fetch::{Download, DownloadId, Downloads, Program, Request, State, Tools};
 use encodecraft_queue::{Action, Folder, Item, ItemId, MEDIA, Preset, Queue, Refused, Snapshot, Status, Watcher};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, OnceLock};
@@ -46,9 +50,6 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 const SAVE_PRESET: &str = "encodecraft.savePreset";
 const FORMATS: &str = "encodecraft.formats";
 const DOWNLOAD: &str = "encodecraft.download";
-const WATCHED: &str = "encodecraft.watched";
-/// The name of the choice not to watch a folder; no preset can have it.
-const NOT_WATCHED: &str = "";
 /// How often the watched folders are looked at.
 const WATCH_EVERY: Duration = Duration::from_secs(3);
 
@@ -93,6 +94,26 @@ enum Asked {
     Files,
     Folder,
     Watch,
+    /// The place of an item's output.
+    Output(ItemId),
+}
+
+/// A line of the queue.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum QueueRow {
+    /// A source, with its outputs below it.
+    Source(PathBuf),
+    Output(ItemId),
+    Download(DownloadId),
+}
+
+impl QueueRow {
+    pub(crate) fn source(&self) -> Option<&PathBuf> {
+        match self {
+            QueueRow::Source(source) => Some(source),
+            _ => None,
+        }
+    }
 }
 
 /// What a yes-or-no question is about.
@@ -112,7 +133,21 @@ pub struct App {
     pub(crate) store: SettingsStore<Prefs>,
     pub(crate) snapshot: Snapshot,
     pub(crate) downloads_shown: Vec<Download>,
-    pub(crate) selection: Selection<RenderItemId>,
+    pub(crate) selection: Selection<QueueRow>,
+    /// The sources whose outputs are folded away.
+    pub(crate) closed: HashSet<PathBuf>,
+    pub(crate) media: Media,
+    pub(crate) preset_filter: String,
+    pub(crate) preset_selection: Selection<PresetRow>,
+    pub(crate) closed_groups: HashSet<Group>,
+    pub(crate) watch_selection: Selection<PathBuf>,
+    /// The export settings while their dialog is open.
+    pub(crate) export: Option<Export>,
+    specs: Tracked<Specs>,
+    /// The panel that fills the window for now.
+    maximized: Option<Pane>,
+    /// Files to show in the file manager.
+    reveal: Vec<PathBuf>,
     host: Arc<Host>,
     panels: FilePanels,
     asked: Option<(PickId, Asked)>,
@@ -146,6 +181,8 @@ impl App {
         let _ = shown.set(ctx.clone());
         let repaint = ctx.clone();
         let (files, panels) = FileService::new(Wake::new(move || repaint.request_repaint()));
+        let repaint = ctx.clone();
+        let wake = Wake::new(move || repaint.request_repaint());
         let info = AppInfo { id: crate::APP_ID, name: "EncodeCraft", version: env!("CARGO_PKG_VERSION") };
         let host = Host::builder(info).i18n(Arc::clone(&I18N)).lang(language(&store.get().general.language)).files(Arc::new(files)).build();
         App {
@@ -157,6 +194,16 @@ impl App {
             tools_coming: None,
             store,
             selection: Selection::default(),
+            closed: HashSet::new(),
+            media: Media::new(&host, wake),
+            preset_filter: String::new(),
+            preset_selection: Selection::default(),
+            closed_groups: HashSet::new(),
+            watch_selection: Selection::default(),
+            export: None,
+            specs: Tracked::default(),
+            maximized: None,
+            reveal: Vec::new(),
             host: Arc::new(host),
             panels,
             asked: None,
@@ -174,20 +221,28 @@ impl App {
     /// Puts files in the queue with the preset and the folder for new files, and selects them.
     pub fn add(&mut self, files: Vec<PathBuf>) {
         let files: Vec<PathBuf> = files.into_iter().filter(|file| file.is_file()).collect();
-        let known = self.queue.snapshot().items.len();
+        if files.is_empty() {
+            return;
+        }
+        let known: HashSet<ItemId> = self.queue.snapshot().items.iter().map(|item| item.id).collect();
         let prefs = self.store.get();
         self.apply(Action::Add { files, preset: prefs.preset(), folder: prefs.output.folder.clone() });
-        let added: Vec<RenderItemId> = self.snapshot.items.iter().skip(known).map(|item| row(item.id)).collect();
-        if let Some(first) = added.first().copied() {
-            self.selection = Selection::new(added, Some(first), Some(first));
+        let added: Vec<QueueRow> =
+            self.snapshot.items.iter().filter(|item| !known.contains(&item.id)).map(|item| QueueRow::Output(item.id)).collect();
+        if let Some(first) = added.first().cloned() {
+            self.selection = Selection::new(added, Some(first.clone()), Some(first));
         }
+    }
+
+    /// Shows the media of `folder` in the media browser.
+    pub fn browse(&mut self, folder: PathBuf) {
+        self.media.browse(folder);
     }
 
     /// Selects the item at `index` alone.
     pub fn select(&mut self, index: usize) {
         if let Some(item) = self.snapshot.items.get(index) {
-            let key = row(item.id);
-            self.selection = Selection::new([key].into(), Some(key), Some(key));
+            self.selection = Selection::single(QueueRow::Output(item.id));
         }
     }
 
@@ -217,31 +272,87 @@ impl App {
     fn refresh(&mut self) {
         self.snapshot = self.queue.snapshot();
         self.downloads_shown = self.downloads.snapshot();
-        let rows = self.snapshot.items.iter().map(|item| row(item.id));
-        let rows: Vec<RenderItemId> = rows.chain(self.downloads_shown.iter().map(|download| download_row(download.id))).collect();
-        if self.selection.items.iter().any(|key| !rows.contains(key)) {
-            let kept: Vec<RenderItemId> = self.selection.items.iter().copied().filter(|key| rows.contains(key)).collect();
-            let lead = kept.first().copied();
-            self.selection = Selection::new(kept, lead, lead);
+        let sources: HashSet<&PathBuf> = self.snapshot.items.iter().map(|item| &item.source).collect();
+        self.closed.retain(|source| sources.contains(source));
+        let there = |key: &QueueRow| match key {
+            QueueRow::Source(source) => sources.contains(source),
+            QueueRow::Output(id) => self.snapshot.items.iter().any(|item| item.id == *id),
+            QueueRow::Download(id) => self.downloads_shown.iter().any(|download| download.id == *id),
+        };
+        if !self.selection.items.iter().all(there) {
+            let kept: Vec<QueueRow> = self.selection.items.iter().filter(|key| there(key)).cloned().collect();
+            let lead = kept.first().cloned();
+            self.selection = Selection::new(kept, lead.clone(), lead);
         }
     }
 
-    /// The selected items in the queue's order.
+    /// The selected outputs in the queue's order, with every output of a selected source.
     pub(crate) fn selected(&self) -> Vec<Item> {
-        self.snapshot.items.iter().filter(|item| self.selection.contains(&row(item.id))).cloned().collect()
+        let selected = |item: &&Item| {
+            self.selection.items.iter().any(|key| match key {
+                QueueRow::Source(source) => *source == item.source,
+                QueueRow::Output(id) => *id == item.id,
+                QueueRow::Download(_) => false,
+            })
+        };
+        self.snapshot.items.iter().filter(selected).cloned().collect()
     }
 
-    /// Changes the selected items from what the first one's settings were to what they became.
-    pub(crate) fn edit_selected(&mut self, before: &Settings, after: &Settings) {
-        for item in self.selected() {
-            let settings = edit::carry(before, after, &item.settings);
-            if settings != item.settings {
-                self.apply(Action::SetSettings { id: item.id, settings });
-            }
+    fn selected_downloads(&self) -> impl Iterator<Item = &Download> {
+        self.downloads_shown.iter().filter(|download| self.selection.contains(&QueueRow::Download(download.id)))
+    }
+
+    /// Opens the export settings of these items.
+    pub(crate) fn open_export(&mut self, ids: Vec<ItemId>) {
+        if let Some(first) = self.snapshot.items.iter().find(|item| ids.contains(&item.id)) {
+            self.export = Some(Export::new(ids, first));
         }
     }
 
-    fn preset_named(&self, name: &str) -> Option<Preset> {
+    /// Gives an item another format, with the first preset that makes it.
+    pub(crate) fn choose_format(&mut self, id: ItemId, format: OutputFormat) {
+        let Some(item) = self.snapshot.items.iter().find(|item| item.id == id).filter(|item| item.settings.format != format) else { return };
+        let action = match self.preset_for(format) {
+            Some(preset) => Action::SetPreset { id, preset },
+            None => Action::SetSettings { id, settings: Settings { format, ..item.settings.clone() } },
+        };
+        self.apply(action);
+    }
+
+    /// The first preset that makes `format`.
+    pub(crate) fn preset_for(&self, format: OutputFormat) -> Option<Preset> {
+        encodecraft_queue::built_in().into_iter().find(|preset| preset.settings.format == format)
+    }
+
+    /// The formats on offer; `current` is among them even when it was switched off since.
+    pub(crate) fn format_entries(&self, current: Option<OutputFormat>) -> Vec<Entry<OutputFormat>> {
+        let prefs = self.store.get();
+        let offered = OutputFormat::ALL.into_iter().filter(|format| prefs.offers(*format) || Some(*format) == current);
+        offered.map(|format| Entry::new(format, text::format_name(format))).collect()
+    }
+
+    /// A click on an output's name: shows the finished file, or asks for another place.
+    pub(crate) fn output_clicked(&mut self, id: ItemId) {
+        let Some(item) = self.snapshot.items.iter().find(|item| item.id == id) else { return };
+        if matches!(item.status, Status::Done(_)) {
+            self.reveal.push(item.output.clone());
+            return;
+        }
+        let extension = item.settings.extension();
+        let request = PickRequest::save("output")
+            .filter(text::format_name(item.settings.format), &[extension])
+            .directory(item.output.parent().unwrap_or(&item.output))
+            .file_name(text::file_name(&item.output))
+            .suggested_extension(extension);
+        self.ask(request, Asked::Output(id));
+    }
+
+    /// Shows `path` in the file manager.
+    pub(crate) fn reveal(&mut self, path: PathBuf) {
+        self.reveal.push(path);
+    }
+
+    pub(crate) fn preset_named(&self, name: &str) -> Option<Preset> {
         self.store.get().all_presets().into_iter().find(|preset| preset.name == name)
     }
 
@@ -270,8 +381,7 @@ impl App {
     /// The first selected output that is there, converted or downloaded.
     fn selected_file(&self) -> Option<PathBuf> {
         let converted = self.selected().into_iter().filter(|item| matches!(item.status, Status::Done(_))).map(|item| item.output);
-        let selected = self.downloads_shown.iter().filter(|download| self.selection.contains(&download_row(download.id)));
-        let downloaded = selected.filter_map(|download| match &download.state {
+        let downloaded = self.selected_downloads().filter_map(|download| match &download.state {
             State::Done(file) => Some(file.clone()),
             _ => None,
         });
@@ -283,7 +393,7 @@ impl App {
         self.snapshot.running || self.downloading().is_some()
     }
 
-    fn downloading(&self) -> Option<&Download> {
+    pub(crate) fn downloading(&self) -> Option<&Download> {
         self.downloads_shown.iter().find(|download| matches!(download.state, State::Reading | State::Loading { .. }))
     }
 
@@ -349,22 +459,6 @@ impl App {
         dialogs.open(dialog);
     }
 
-    fn open_watched(&self, ui: &Ui, dialogs: &mut DialogHost) {
-        let words = Env::of(ui).words::<AppWords>();
-        let prefs = self.store.get();
-        let row = |(at, entry): (usize, &crate::prefs::WatchedFolder)| {
-            let names = prefs.all_presets().into_iter().filter(|preset| prefs.offers(preset.settings.format) || preset.name == entry.preset);
-            let mut options: Vec<_> = names.map(|preset| (preset.name.clone(), self.preset_label(&preset.name).into())).collect();
-            options.push((NOT_WATCHED.to_owned(), words.watch_not.clone()));
-            Param::new(format!("watched.{at}"), text::file_name(&entry.folder), ParamKind::choice(options, Some(entry.preset.clone())))
-        };
-        let rows: Vec<Param> = prefs.watch.folders.iter().enumerate().map(row).collect();
-        let title = words.watched.clone();
-        dialogs.open(HostedParamDialog::new(ui.ctx(), WATCHED, DialogFields::new(), move |fields| {
-            ParamDialog::new(WATCHED, title.clone(), rows.clone()).values(Bind::bound(fields))
-        }));
-    }
-
     fn command_states(&self) -> CommandStates {
         let selected = self.selected();
         let items = &self.snapshot.items;
@@ -378,12 +472,40 @@ impl App {
         let downloaded = self.downloads_shown.iter().any(|download| matches!(download.state, State::Done(_)));
         states.set(AppCommand::ClearFinished, on(downloaded || items.iter().any(|item| matches!(item.status, Status::Done(_)))));
         states.set(AppCommand::Download, on(self.tools_coming.is_none()));
-        states.set(AppCommand::Watched, on(!self.store.get().watch.folders.is_empty()));
+        states.set(AppCommand::Unwatch, on(!self.watch_selection.items.is_empty()));
+        states.set(AppCommand::Remove, on(!self.selection.items.is_empty()));
+        states.set(AppCommand::ExportSettings, on(!selected.is_empty()));
+        let over = selected.iter().any(|item| item.status.is_over());
+        states.set(AppCommand::Reset, on(over || self.selected_downloads().any(|download| matches!(download.state, State::Failed(_)))));
+        let ahead = selected.iter().any(|item| !item.status.is_over());
+        let loading = self.selected_downloads().any(|download| !matches!(download.state, State::Done(_) | State::Failed(_)));
+        states.set(AppCommand::Skip, on(ahead || loading));
+        let picked = self.picked_preset();
+        states.set(AppCommand::ApplyPreset, on(picked.is_some() && !selected.is_empty()));
         states.set(AppCommand::SavePreset, on(!selected.is_empty()));
-        let own = selected.first().and_then(|item| item.preset.as_deref()).is_some_and(|name| self.store.get().is_own(name));
-        states.set(AppCommand::DeletePreset, on(own));
+        states.set(AppCommand::DeletePreset, on(picked.is_some_and(|name| self.store.get().is_own(name))));
         states.set(AppCommand::BesideSource, on(self.store.get().output.folder != Folder::BesideSource));
+        for (command, pane) in AppCommand::PANES {
+            states.set(command, CommandState::new().checked(self.shows(pane)));
+        }
         states
+    }
+
+    /// The preset picked in the preset browser.
+    fn picked_preset(&self) -> Option<&str> {
+        self.preset_selection.items.iter().find_map(|key| match key {
+            PresetRow::Preset(name) => Some(name.as_str()),
+            PresetRow::Group(_) => None,
+        })
+    }
+
+    fn workspace(&self) -> Workspace<Pane> {
+        self.store.get().window.workspace.clone().unwrap_or_else(workspace::standard)
+    }
+
+    /// Whether a panel is in the window, in front or behind another one.
+    pub(crate) fn shows(&self, pane: Pane) -> bool {
+        self.workspace().layout().panel_state(&pane) != PanelState::Hidden
     }
 
     /// Runs what was fired since the last pass.
@@ -432,9 +554,7 @@ impl App {
                 }
             }
             AppCommand::Reveal => {
-                if let Some(file) = self.selected_file() {
-                    request_open(ui.ctx(), OpenRequest::Reveal(file));
-                }
+                self.reveal.extend(self.selected_file());
             }
             AppCommand::ClearFinished => {
                 self.downloads.clear_finished();
@@ -451,7 +571,55 @@ impl App {
                 self.question = Some(Question::GetTools);
             }
             AppCommand::Watch => self.ask(PickRequest::folder("watched-folder").title(title(ui, command)), Asked::Watch),
-            AppCommand::Watched => self.open_watched(ui, dialogs),
+            AppCommand::Unwatch => {
+                let gone = std::mem::take(&mut self.watch_selection).items;
+                self.store.update(|prefs| prefs.watch.folders.retain(|entry| !gone.contains(&entry.folder)));
+            }
+            AppCommand::Remove => {
+                for download in self.selected_downloads().map(|download| download.id).collect::<Vec<_>>() {
+                    self.downloads.remove(download);
+                }
+                for item in selected {
+                    self.apply(Action::Remove(item.id));
+                }
+                self.refresh();
+            }
+            AppCommand::ExportSettings => self.open_export(selected.iter().map(|item| item.id).collect()),
+            AppCommand::Reset => {
+                let failed = self.selected_downloads().filter(|download| matches!(download.state, State::Failed(_)));
+                for download in failed.map(|download| download.id).collect::<Vec<_>>() {
+                    self.downloads.retry(download);
+                }
+                for item in selected.iter().filter(|item| item.status.is_over()) {
+                    self.apply(Action::Retry(item.id));
+                }
+            }
+            AppCommand::Skip => {
+                for download in self.selected_downloads().map(|download| download.id).collect::<Vec<_>>() {
+                    self.downloads.cancel(download);
+                }
+                for item in selected.iter().filter(|item| !item.status.is_over()) {
+                    self.apply(Action::Cancel(item.id));
+                }
+            }
+            AppCommand::ApplyPreset => {
+                if let Some(name) = self.picked_preset().map(str::to_owned) {
+                    self.choose_preset(&name);
+                }
+            }
+            AppCommand::ResetWorkspace => {
+                self.maximized = None;
+                self.store.update(|prefs| prefs.window.workspace = None);
+            }
+            AppCommand::ShowMedia | AppCommand::ShowPresets | AppCommand::ShowQueue | AppCommand::ShowWatch | AppCommand::ShowEncoding => {
+                if let Some((_, pane)) = AppCommand::PANES.into_iter().find(|(known, _)| *known == command) {
+                    let show = !self.shows(pane);
+                    self.maximized = None;
+                    let mut workspace = self.workspace();
+                    let _ = workspace.set_visible(pane, show, None, false, |_| Permissions::ALL);
+                    self.store.update(|prefs| prefs.window.workspace = Some(workspace.clone()));
+                }
+            }
             AppCommand::SavePreset => {
                 let name = selected.first().and_then(|item| item.preset.clone()).filter(|name| self.store.get().is_own(name)).unwrap_or_default();
                 let (title, label) = (words.save_preset.clone(), words.preset_name.clone());
@@ -478,7 +646,7 @@ impl App {
                 }));
             }
             AppCommand::DeletePreset => {
-                let name = selected.first().and_then(|item| item.preset.clone()).filter(|name| self.store.get().is_own(name));
+                let name = self.picked_preset().filter(|name| self.store.get().is_own(name)).map(str::to_owned);
                 if let Some(name) = name {
                     dialogs.open(
                         StandardPrompt::custom(words.delete_preset.fill(&[("name", &name)]))
@@ -519,19 +687,18 @@ impl App {
                         self.watch(folder);
                     }
                 }
+                (Some(picked), Asked::Output(id)) => {
+                    // The panel asked before it answered a file that is there.
+                    if let Some(output) = picked.first_path() {
+                        self.apply(Action::SetOutput { id, output, overwrite: true });
+                    }
+                }
             }
         }
         if let Some((DialogResult::Ok(result), key)) = dialogs.take_keyed::<HostedParamDialog>() {
             let text = |key: &str| result.fields.text(key).unwrap_or_default().trim().to_owned();
             if key.as_deref() == Some(DOWNLOAD) {
                 self.download(&text("link"), text("what") == "sound", text("then") == "convert");
-            } else if key.as_deref() == Some(WATCHED) {
-                self.store.update(|prefs| {
-                    for (at, entry) in prefs.watch.folders.iter_mut().enumerate() {
-                        entry.preset = text(&format!("watched.{at}"));
-                    }
-                    prefs.watch.folders.retain(|entry| entry.preset != NOT_WATCHED);
-                });
             } else if key.as_deref() == Some(FORMATS) {
                 let extra = OutputFormat::ALL.into_iter().filter(|format| result.fields.bool(&format_key(*format)) == Some(true)).collect();
                 self.offer(extra);
@@ -585,16 +752,31 @@ impl App {
         self.store.update(|prefs| prefs.output.folder = Folder::At(folder));
     }
 
-    /// Gives every selected item the preset `name`.
+    /// Gives every selected output the preset `name`, and every selected source another output with it.
     pub fn choose_preset(&mut self, name: &str) {
+        let rows: Vec<QueueRow> = self.selection.items.to_vec();
+        self.apply_preset(name, &rows);
+    }
+
+    /// Gives outputs the preset `name`, and sources another output with it. New files get it from now on, too.
+    pub(crate) fn apply_preset(&mut self, name: &str, rows: &[QueueRow]) {
         let Some(preset) = self.preset_named(name) else { return };
-        for item in self.selected() {
-            self.apply(Action::SetPreset { id: item.id, preset: preset.clone() });
+        for row in rows {
+            match row {
+                QueueRow::Output(id) => self.apply(Action::SetPreset { id: *id, preset: preset.clone() }),
+                QueueRow::Source(source) => {
+                    let folder = self.store.get().output.folder.clone();
+                    self.apply(Action::Add { files: vec![source.clone()], preset: preset.clone(), folder });
+                }
+                QueueRow::Download(_) => {}
+            }
         }
+        self.choose_new_preset(name);
     }
 
     fn delete_preset(&mut self, name: &str) {
         self.store.update(|prefs| prefs.presets.own.retain(|preset| preset.name != name));
+        self.preset_selection = Selection::default();
     }
 
     fn tell(&mut self, ui: &Ui) {
@@ -648,20 +830,10 @@ impl HasDisplayHandle for NoWindow {
     }
 }
 
-/// The queue list's key of an item.
-pub(crate) fn row(id: ItemId) -> RenderItemId {
-    RenderItemId::new(id.0)
-}
-
-/// The queue list's key of a download, apart from every item's.
-pub(crate) fn download_row(id: DownloadId) -> RenderItemId {
-    RenderItemId::new(u64::MAX - id.0)
-}
-
 impl ShellApp for App {
     fn frame_input(&mut self) -> FrameInput {
         self.refresh();
-        self.watcher.set(self.store.get().watched());
+        self.watcher.set(self.store.get().watched(), self.store.get().watch.auto);
         let states = self.command_states();
         if *self.states != states {
             self.states = Tracked::new(states);
@@ -715,7 +887,6 @@ impl ShellApp for App {
         self.menus.update(ui, &self.host, &self.store.get().general.language, self.follow.as_ref(), &self.states);
         AppShell::new(WindowKey::main())
             .title_bar_if(true, |_| None, |ui, _, app: &mut App| title_bar(ui, app))
-            .options_bar(true, |_| None, |ui, _, app: &mut App| options_bar(ui, app))
             .status(true, |_| None, |ui, _, app: &mut App| status_bar(ui, app))
             .body_label("EncodeCraft")
             .body(body)
@@ -730,39 +901,15 @@ impl ShellApp for App {
             }
             let _ = WindowHost::of(ui.ctx()).act(ViewportId::ROOT, WindowAction::Close);
         }
+        for path in self.reveal.drain(..) {
+            request_open(ui.ctx(), OpenRequest::Reveal(path));
+        }
         self.tell(ui);
     }
 }
 
 fn title_bar(ui: &mut Ui, app: &mut App) {
     TitleBar::new().show_titled(ui, Title::new("EncodeCraft"), |ui, _| app.menus.show(ui), |_, _| {});
-}
-
-/// What new files get, and the button that adds them.
-fn options_bar(ui: &mut Ui, app: &mut App) {
-    let words = Env::of(ui).words::<AppWords>();
-    let mut preset = app.store.get().preset().name;
-    let entries = app.preset_entries(&words, &preset);
-    let folder = match &app.store.get().output.folder {
-        Folder::BesideSource => words.beside.as_str().to_owned(),
-        Folder::At(folder) => text::file_name(folder),
-    };
-    let before = preset.clone();
-    let _ = Bar::new(words.new_files.clone(), BarKind::Options).show(ui, |ui, _| {
-        Button::command(AppCommand::AddFiles).show(ui);
-        Button::command(AppCommand::Download).show(ui);
-        Field::new(words.new_files.clone()).sizing(Sizing::Content).show(ui, |ui, _| {
-            Select::new(words.preset.clone(), Bind::bound(&mut preset), &entries).sizing(Sizing::Content).show(ui);
-        });
-        Field::new(words.folder.clone()).sizing(Sizing::Content).show(ui, |ui, _| {
-            if Button::new(folder.clone()).show(ui).clicked() {
-                app.fired.push(AppCommand::ChooseFolder.into());
-            }
-        });
-    });
-    if preset != before {
-        app.choose_new_preset(&preset);
-    }
 }
 
 fn status_bar(ui: &mut Ui, app: &mut App) {
@@ -799,7 +946,7 @@ fn status_bar(ui: &mut Ui, app: &mut App) {
     });
 }
 
-/// The queue beside the settings of what is selected in it.
+/// The panels as the user arranged them, and the export settings over them.
 fn body(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut App) {
     if let Some(host) = craft::ui::shell::ShellDialogsCx::dialogs(cx) {
         host.with(|dialogs| {
@@ -821,21 +968,32 @@ fn body(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut App) {
     let words = Env::of(ui).words::<AppWords>();
     let dropped = DropVeil::new(words.drop.clone())
         .show_with_files(ui, |ui, files| {
-            Stack::new().fill().show(ui, |ui, _| {
-                let room = ui.max_rect();
-                let side = (Env::of(ui).tokens.size.control.md * 14.0).min(room.width() * 0.5);
-                let middle = room.right() - side;
-                Stack::new().id_salt("queue").fill().show_at(ui, Rect::from_min_max(room.min, pos2(middle, room.bottom())), |ui, _| {
-                    queue_panel::show(ui, app);
-                });
-                Stack::new().id_salt("settings").fill().show_at(ui, Rect::from_min_max(pos2(middle, room.top()), room.max), |ui, _| {
-                    settings_panel::show(ui, app);
-                });
-            });
+            Stack::new().fill().show(ui, |ui, _| panels(ui, app));
             files.map(|files| files.files.iter().filter_map(|file| file.path.clone()).collect::<Vec<_>>())
         })
         .inner;
     if let Some(files) = dropped.flatten() {
         app.add(files);
+    }
+    export_dialog::show(ui, app);
+}
+
+fn panels(ui: &mut Ui, app: &mut App) {
+    Specs::update(&mut app.specs, &Env::of(ui).words::<AppWords>());
+    let (before, specs, maximized) = (app.workspace(), app.specs.clone(), app.maximized);
+    let mut arranged = Arc::new(before.clone());
+    let mut panes = Panes(app);
+    let mut dock = DockArea::new("EncodeCraft", Bind::bound(&mut arranged), &specs, &mut panes, DockConfig::default());
+    if let Some(pane) = maximized {
+        dock = dock.maximized(pane);
+    }
+    for event in dock.show(ui).events {
+        if let DockEvent::ToggleMaximize { panel, .. } = event {
+            app.maximized = if app.maximized == Some(panel) { None } else { Some(panel) };
+        }
+    }
+    if *arranged != before {
+        let arranged = Arc::unwrap_or_clone(arranged);
+        app.store.update(|prefs| prefs.window.workspace = Some(arranged.clone()));
     }
 }

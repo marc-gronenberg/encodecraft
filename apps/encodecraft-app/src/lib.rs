@@ -1,15 +1,21 @@
-//! EncodeCraft's window: the queue, the settings of what is selected in it, and the presets.
+//! EncodeCraft's window: the media and preset browsers, the queue, the watched folders and what is being encoded.
 
 mod app;
 mod commands;
 mod edit;
+mod encoding_panel;
+mod export_dialog;
 mod i18n;
+mod media_panel;
 mod menus;
 mod prefs;
+mod presets_panel;
 mod queue_panel;
-mod settings_panel;
+mod rows;
 mod text;
+mod watch_panel;
 mod words;
+mod workspace;
 
 pub use app::{App, Services};
 pub use commands::AppCommand;
@@ -23,8 +29,8 @@ use craft::ui::shell::app::AppSpec;
 
 /// The app's id in settings folders and in the suite's appearance selection.
 pub const APP_ID: &str = "encodecraft";
-const WINDOW: [f32; 2] = [1120.0, 720.0];
-const WINDOW_MIN: [f32; 2] = [760.0, 480.0];
+const WINDOW: [f32; 2] = [1280.0, 800.0];
+const WINDOW_MIN: [f32; 2] = [860.0, 540.0];
 
 /// Opens the window and runs until it is closed.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {

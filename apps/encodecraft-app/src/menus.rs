@@ -78,32 +78,43 @@ fn build(ui: &Ui, host: &Host, language: &str, follow: Option<&SuiteFollow>, sta
         vec![
             item(AppCommand::AddFiles),
             item(AppCommand::Download),
-            Node::Separator,
             item(AppCommand::Watch),
-            item(AppCommand::Watched),
+            Node::Separator,
+            item(AppCommand::Start),
+            item(AppCommand::Stop),
             Node::Separator,
             item(AppCommand::ChooseFolder),
             item(AppCommand::BesideSource),
-            Node::Separator,
-            item(AppCommand::SavePreset),
-            item(AppCommand::DeletePreset),
             Node::Separator,
             settings,
         ],
     )
     .role(MenuRole::File);
-    let queue = Menu::new(
-        words.queue.as_str(),
+    let edit = Menu::new(
+        t("Edit"),
         vec![
-            item(AppCommand::Start),
-            item(AppCommand::Stop),
-            Node::Separator,
             item(AppCommand::Duplicate),
+            item(AppCommand::Remove),
+            item(AppCommand::ClearFinished),
+            Node::Separator,
+            item(AppCommand::ExportSettings),
             item(AppCommand::Reveal),
             Node::Separator,
-            item(AppCommand::ClearFinished),
+            item(AppCommand::Reset),
+            item(AppCommand::Skip),
         ],
+    )
+    .role(MenuRole::Edit);
+    let preset = Menu::new(
+        words.preset.as_str(),
+        vec![item(AppCommand::ApplyPreset), Node::Separator, item(AppCommand::SavePreset), item(AppCommand::DeletePreset)],
     );
+    let mut panes: Vec<Node> = AppCommand::PANES
+        .into_iter()
+        .map(|(command, _)| Node::Item(entry(command).check(states.get(&command.into()).and_then(|state| state.is_checked()) == Some(true))))
+        .collect();
+    panes.extend([Node::Separator, item(AppCommand::ResetWorkspace)]);
+    let window = Menu::new(t("Window"), panes).role(MenuRole::Window);
     let current = if language.is_empty() { LanguageChoice::Automatic } else { LanguageChoice::Code(language.to_owned()) };
     let mut view = vec![LanguageMenu::from_i18n(&I18N, current).submenu(&env.words::<LanguageLabels>())];
     if let Some(follow) = follow {
@@ -113,7 +124,7 @@ fn build(ui: &Ui, host: &Host, language: &str, follow: Option<&SuiteFollow>, sta
         view.push(Node::submenu(env.words::<ThemeLabels>().theme.as_str(), rows).role(ItemRole::Appearance));
     }
     let view = Menu::new(words.view.as_str(), view).role(MenuRole::View);
-    let bar = MenuBar::new(vec![file, queue, view]);
+    let bar = MenuBar::new(vec![file, edit, preset, view, window]);
     if Target::of_shell(env.view().shell()) == Target::Mac {
         return bar;
     }

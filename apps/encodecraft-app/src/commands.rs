@@ -1,3 +1,4 @@
+use crate::workspace::Pane;
 use craft::ui::contract::CommandSet;
 
 /// What the menus, the bar and the shortcuts run.
@@ -6,17 +7,17 @@ use craft::ui::contract::CommandSet;
 #[non_exhaustive]
 pub enum AppCommand {
     /// Asks for files and puts them in the queue.
-    #[command(label = "Add Files…", icon = "plus", default = "Cmd+O")]
+    #[command(label = "Add Source…", icon = "plus", default = "Cmd+I")]
     AddFiles,
     /// Asks for the link of a video or sound and downloads it.
-    #[command(label = "Download from Link…", icon = "download", default = "Cmd+L")]
+    #[command(label = "Download from Link…", icon = "import", default = "Cmd+L")]
     Download,
     /// Asks for a folder whose new files are converted by themselves.
     #[command(label = "Add Watched Folder…")]
     Watch,
-    /// Asks what happens to the files in each watched folder.
-    #[command(label = "Watched Folders…")]
-    Watched,
+    /// Lets the selected watched folders go.
+    #[command(label = "Remove Watched Folder")]
+    Unwatch,
     /// Asks which of the less common formats to offer.
     #[command(label = "Settings…", default = "Cmd+,")]
     Settings,
@@ -33,8 +34,20 @@ pub enum AppCommand {
     #[command(label = "Stop Queue", default = "Cmd+.")]
     Stop,
     /// Adds another output of each selected file.
-    #[command(label = "Add Another Output", default = "Cmd+D")]
+    #[command(label = "Duplicate", default = "Cmd+D")]
     Duplicate,
+    /// Takes the selected files off the queue.
+    #[command(label = "Remove from Queue")]
+    Remove,
+    /// Opens the settings of the selected outputs.
+    #[command(label = "Export Settings…", default = "Cmd+E")]
+    ExportSettings,
+    /// Makes the selected outputs wait again.
+    #[command(label = "Reset Status")]
+    Reset,
+    /// Keeps the queue from getting to the selected outputs, or stops them.
+    #[command(label = "Skip")]
+    Skip,
     /// Shows the first selected output in the file manager.
     #[command(label = "Show Output")]
     Reveal,
@@ -44,7 +57,34 @@ pub enum AppCommand {
     /// Keeps the selected file's settings as a preset.
     #[command(label = "Save Preset…", default = "Cmd+S")]
     SavePreset,
-    /// Deletes the selected file's preset, one of the user's own.
+    /// Gives the selected files the preset picked in the preset browser.
+    #[command(label = "Apply Preset")]
+    ApplyPreset,
+    /// Deletes the preset picked in the preset browser, one of the user's own.
     #[command(label = "Delete Preset…")]
     DeletePreset,
+    #[command(label = "Media Browser")]
+    ShowMedia,
+    #[command(label = "Preset Browser")]
+    ShowPresets,
+    #[command(label = "Queue")]
+    ShowQueue,
+    #[command(label = "Watched Folders")]
+    ShowWatch,
+    #[command(label = "Encoding")]
+    ShowEncoding,
+    /// Puts the panels back where they were at first.
+    #[command(label = "Reset Workspace")]
+    ResetWorkspace,
+}
+
+impl AppCommand {
+    /// The commands that show and hide the panels, each with its own.
+    pub(crate) const PANES: [(AppCommand, Pane); 5] = [
+        (AppCommand::ShowMedia, Pane::Media),
+        (AppCommand::ShowPresets, Pane::Presets),
+        (AppCommand::ShowQueue, Pane::Queue),
+        (AppCommand::ShowWatch, Pane::Watch),
+        (AppCommand::ShowEncoding, Pane::Encoding),
+    ];
 }

@@ -7,7 +7,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// The file types the queue is offered.
-pub const MEDIA: &[&str] = &["mov", "mp4", "m4v", "mkv", "webm", "mp3", "m4a", "aac", "wav", "flac", "aiff", "aif", "ogg", "oga", "opus", "caf"];
+pub const MEDIA: &[&str] = &["mp3", "m4a", "aac", "wav", "flac", "aiff", "aif", "ogg", "oga", "opus", "caf", "mov", "mp4", "m4v", "mkv", "webm"];
+/// How many of [`MEDIA`], from its start, hold sound alone.
+const SOUND: usize = 11;
 /// The folder inside a watched one that gets the outputs.
 pub const WATCH_OUTPUT: &str = "EncodeCraft";
 
@@ -18,7 +20,7 @@ pub struct Watched {
     pub preset: Preset,
 }
 
-/// Puts the files that arrive in some folders in a queue and starts it. The outputs go to [`WATCH_OUTPUT`] in the
+/// Puts the files that arrive in some folders in a queue. The outputs go to [`WATCH_OUTPUT`] in the
 /// watched folder; what is in there already is not converted again after a restart. Folders inside a watched one are
 /// left alone.
 pub struct Watcher {
@@ -34,6 +36,7 @@ struct Shared {
 #[derive(Default)]
 struct Wanted {
     folders: Vec<Watched>,
+    start: bool,
     closing: bool,
 }
 
@@ -58,9 +61,10 @@ impl Watcher {
         Ok(Watcher { shared, thread: Some(thread) })
     }
 
-    /// Watches these folders and no others.
-    pub fn set(&self, folders: Vec<Watched>) {
+    /// Watches these folders and no others. With `start`, a file that arrives starts the queue; without, it waits.
+    pub fn set(&self, folders: Vec<Watched>, start: bool) {
         let mut wanted = self.shared.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        wanted.start = start;
         if wanted.folders != folders {
             wanted.folders = folders;
             self.shared.changed.notify_all();
@@ -87,11 +91,11 @@ fn watch(shared: &Shared, queue: &Queue, every: Duration) {
             wanted = shared.changed.wait(wanted).unwrap_or_else(PoisonError::into_inner);
             continue;
         }
-        let folders = wanted.folders.clone();
+        let (folders, start) = (wanted.folders.clone(), wanted.start);
         drop(wanted);
         seen.retain(|folder, _| folders.iter().any(|watched| watched.folder == *folder));
         for watched in &folders {
-            look(watched, seen.entry(watched.folder.clone()).or_default(), queue);
+            look(watched, seen.entry(watched.folder.clone()).or_default(), queue, start);
         }
         wanted = shared.wanted.lock().unwrap_or_else(PoisonError::into_inner);
         if !wanted.closing && wanted.folders == folders {
@@ -101,7 +105,7 @@ fn watch(shared: &Shared, queue: &Queue, every: Duration) {
 }
 
 /// One look into a folder. One that cannot be read, such as a disk that is not plugged in, keeps what was seen.
-fn look(watched: &Watched, seen: &mut Seen, queue: &Queue) {
+fn look(watched: &Watched, seen: &mut Seen, queue: &Queue, start: bool) {
     let Ok(entries) = std::fs::read_dir(&watched.folder) else { return };
     let output = watched.folder.join(WATCH_OUTPUT);
     let converted = if seen.read { HashSet::new() } else { stems(&output) };
@@ -132,7 +136,9 @@ fn look(watched: &Watched, seen: &mut Seen, queue: &Queue) {
     }
     ready.sort();
     let _ = queue.apply(Action::Add { files: ready, preset: watched.preset.clone(), folder: Folder::At(output) });
-    let _ = queue.apply(Action::Start);
+    if start {
+        let _ = queue.apply(Action::Start);
+    }
 }
 
 fn stems(folder: &Path) -> HashSet<OsString> {
@@ -140,7 +146,13 @@ fn stems(folder: &Path) -> HashSet<OsString> {
     entries.filter_map(|entry| entry.path().file_stem().map(ToOwned::to_owned)).collect()
 }
 
-fn is_media(path: &Path) -> bool {
+/// Whether the file's name says it is one the queue is offered.
+pub fn is_media(path: &Path) -> bool {
     let hidden = path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'));
     !hidden && path.extension().is_some_and(|e| MEDIA.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
+/// Whether `path` is named like a file with sound alone.
+pub fn is_sound(path: &Path) -> bool {
+    path.extension().is_some_and(|e| MEDIA[..SOUND].iter().any(|known| e.eq_ignore_ascii_case(known)))
 }

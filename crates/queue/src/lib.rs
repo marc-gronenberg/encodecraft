@@ -10,4 +10,4 @@ mod watch;
 pub use names::Folder;
 pub use presets::{Preset, built_in};
 pub use queue::{Action, Item, ItemId, Queue, Refused, Snapshot, Status};
-pub use watch::{MEDIA, WATCH_OUTPUT, Watched, Watcher};
+pub use watch::{MEDIA, WATCH_OUTPUT, Watched, Watcher, is_media, is_sound};

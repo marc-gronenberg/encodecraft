@@ -22,10 +22,23 @@ HDR video stays HDR in H.265, AV1, ProRes, APV and DNxHR HQX. The other formats 
 mapping is missing. Interlaced video is converted as it is, with a warning. MPEG-2, MPEG-4 Part 2, Hap, AVI, MXF and
 MPEG-TS are written but not read yet.
 
+## The window
+
+The window is laid out like a classic media encoder. At the left are the media browser, with the folders of the
+computer, and the preset browser. At the right is the queue, with the watched folders behind it, and below it what is
+being encoded, with a preview and the time left. Every panel can be moved, resized, maximised and hidden; *Window* >
+*Reset Workspace* brings the first arrangement back.
+
+- A source in the queue holds one or more outputs, each with its own format, preset and file.
+- Drag a preset onto an output to change it, or onto a source to add another output. Drag files in from the media
+  browser or from the system.
+- Double-click an output for its export settings.
+- The preset used last is the one the next files get.
+
 ## Downloads
 
 *Download from Link…* takes the link of a video, a sound or a list of them, and either keeps the files as they are or
-converts them with the preset for new files. Two separate programs do the fetching:
+converts them with the preset used last. Two separate programs do the fetching:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), and [Deno](https://deno.com), which yt-dlp needs for some pages such as
 YouTube. EncodeCraft contains neither. It uses the copies on your computer, or, once you agree, gets the official ones
 from GitHub, checks them against their published checksums and keeps them in a folder of its own. Picture and sound
@@ -33,12 +46,12 @@ that come apart are joined without coding them again. Download only what you are
 
 ## Watched folders
 
-*Add Watched Folder…* converts every media file that arrives in a folder with a preset, while the app runs. The results
-go to the folder `EncodeCraft` inside it. Folders within a watched one are left alone.
+*Add Watched Folder…* puts every media file that arrives in a folder into the queue with a preset, while the app runs.
+*Auto-Encode Watched Folders* above the queue decides whether that also starts the queue. The results go to the folder `EncodeCraft` inside it. Folders within a watched one are left alone.
 
 ## Try it
 
-The window takes files by drag and drop, from its Add Files panel, or as arguments:
+The window takes files by drag and drop, from its *Add Source…* panel, or as arguments:
 
 ```sh
 cargo run --release -p encodecraft-app

@@ -1,25 +1,29 @@
 use crate::app::App;
-use crate::commands::AppCommand;
+use crate::encoding_panel::picture as preview_picture;
 use crate::text;
 use crate::words::AppWords;
+use craft::behavior::ColumnWidth;
 use craft::host::PickRequest;
 use craft::theme::variant::Tone;
-use craft::ui::buttons::Button;
 use craft::ui::choice::{Checkbox, Segmented};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _, Sizing};
-use craft::ui::display::{Shade, Text};
+use craft::ui::dialog::Dialog;
+use craft::ui::display::{PictureSize, Shade, Text};
 use craft::ui::form::{Field, FieldGroup, Help};
-use craft::ui::layout_components::Stack;
+use craft::ui::layout::CellAlign;
+use craft::ui::layout_components::{Grid, Stack};
 use craft::ui::notices::Notice;
 use craft::ui::patterns::form_dialogs::{PathEntry, PathRow};
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::{Env, Label};
-use craft::ui::sections::{Panel, Section};
+use craft::ui::sections::{DialogRole, FooterButton};
 use craft::ui::text::NumberField;
 use egui::Ui;
 use encodecraft_core::{Channels, Container, DnxProfile, FrameRate, HapProfile, OutputFormat, ProResProfile, RateChoice, Settings, Speed, VideoRate};
-use encodecraft_queue::{Action, Item, Status};
+use encodecraft_queue::{Action, Item, ItemId, Status};
+use std::path::PathBuf;
 
+const SUMMARY_WIDTH: ColumnWidth = ColumnWidth::Controls(11.0);
 const SIZES: [((u32, u32), &str); 5] = [
     ((3840, 2160), "4K (3840 × 2160)"),
     ((2560, 1440), "2560 × 1440"),
@@ -42,107 +46,187 @@ enum Rate {
     BitRate,
 }
 
-/// The settings of the selected items, read from the first; a change goes to all of them.
+/// The page of settings the dialog shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Page {
+    Video,
+    Audio,
+}
+
+/// The export settings while their dialog is open. Nothing changes in the queue before OK.
+pub struct Export {
+    ids: Vec<ItemId>,
+    /// The first item's settings when the dialog opened: OK changes only what differs from them.
+    before: Settings,
+    settings: Settings,
+    /// The preset the settings are, `None` once one was changed.
+    preset: Option<String>,
+    /// Another place for the output, which the user picked.
+    output: Option<PathBuf>,
+    page: Page,
+}
+
+impl Export {
+    pub fn new(ids: Vec<ItemId>, first: &Item) -> Self {
+        let settings = first.settings.clone();
+        Export { ids, before: settings.clone(), settings, preset: first.preset.clone(), output: None, page: Page::Video }
+    }
+}
+
+/// Shows the dialog while it is open.
 pub fn show(ui: &mut Ui, app: &mut App) {
-    let words = Env::of(ui).words::<AppWords>();
-    let selected = app.selected();
-    Panel::new(words.settings.clone()).titled().show(ui, |ui, _| match selected.first() {
-        Some(first) => settings(ui, app, first, &selected),
-        None => {
-            Text::new(words.nothing_selected.clone()).shade(Shade::Muted).show(ui);
-        }
-    });
-}
-
-fn settings(ui: &mut Ui, app: &mut App, item: &Item, selected: &[Item]) {
+    let Some(mut export) = app.export.take() else { return };
+    let items: Vec<Item> = app.snapshot.items.iter().filter(|item| export.ids.contains(&item.id)).cloned().collect();
+    let Some(first) = items.first() else { return };
     let env = Env::of(ui);
     let words = env.words::<AppWords>();
-    let several = selected.len() > 1;
-    let editable = !selected.iter().any(|item| item.status.is_encoding());
-    let mut after = item.settings.clone();
-    Stack::new().fill_width().show(ui, |ui, _| {
-        if several {
-            let count = selected.len() as u64;
-            Text::new(words.several.text(count, &env.format().integer(count))).show(ui);
-        } else {
-            source(ui, app, item);
-        }
-        if !editable {
-            Text::new(words.running.clone()).shade(Shade::Muted).show(ui);
-        }
-        preset(ui, app, item, editable);
-        if after.format.has_video() {
-            Section::new(words.picture.clone()).show(ui, |ui, _| picture(ui, &mut after, editable));
-        }
-        Section::new(words.sound.clone()).show(ui, |ui, _| sound(ui, &mut after, editable));
-        Section::new(words.output.clone()).show(ui, |ui, _| output(ui, app, item, several, editable));
-    });
-    if after != item.settings {
-        app.edit_selected(&item.settings, &after);
+    let editable = !items.iter().any(|item| item.status.is_encoding());
+    let ok = env.words::<craft::ui::runtime::words::CommonWords>().ok.clone();
+    let cancel = env.words::<craft::ui::runtime::words::CommonWords>().cancel.clone();
+    let shown = Dialog::new(words.export_settings.clone())
+        .buttons([FooterButton::new(cancel, DialogRole::Cancel), FooterButton::new(ok, DialogRole::Accept).enabled(editable)])
+        .show(ui, |ui, _| {
+            let columns = vec![SUMMARY_WIDTH, ColumnWidth::Controls(14.0)];
+            Grid::of_columns(columns).cells(CellAlign::Top).show(ui, |ui, _| {
+                Stack::new().show(ui, |ui, _| summary(ui, &env, &words, &items, first, &export));
+                Stack::new().show(ui, |ui, _| settings(ui, app, &words, first, items.len() > 1, editable, &mut export));
+            });
+        });
+    if shown.output.picked == Some(1) {
+        accept(app, export, &items);
+    } else if shown.output.closed.is_none() {
+        app.export = Some(export);
     }
 }
 
-/// What the source holds and how its last run ended.
-fn source(ui: &mut Ui, app: &mut App, item: &Item) {
-    let env = Env::of(ui);
-    let words = env.words::<AppWords>();
-    Text::new(text::file_name(&item.source)).show(ui);
-    match &item.info {
-        None => {
-            Text::new(words.reading.clone()).shade(Shade::Muted).show(ui);
-        }
-        Some(Ok(info)) => {
-            if info.video.is_none() && item.settings.format.has_video() {
-                Notice::new(Tone::Warn, words.choose_sound.clone()).show(ui);
+/// Changes the queue as the dialog says.
+fn accept(app: &mut App, export: Export, items: &[Item]) {
+    let preset = export.preset.as_deref().and_then(|name| app.preset_named(name)).filter(|preset| preset.settings == export.settings);
+    for item in items {
+        if let Some(preset) = &preset {
+            if item.preset.as_ref() != Some(&preset.name) {
+                app.apply(Action::SetPreset { id: item.id, preset: preset.clone() });
             }
-            for line in text::media(&env, info) {
-                Text::new(line).shade(Shade::Muted).show(ui);
-            }
+            continue;
         }
-        Some(Err(error)) => {
-            Notice::new(Tone::Bad, text::error(&env, error)).show(ui);
+        let settings = crate::edit::carry(&export.before, &export.settings, &item.settings);
+        if settings != item.settings {
+            app.apply(Action::SetSettings { id: item.id, settings });
         }
     }
-    match &item.status {
+    if let (Some(output), [item]) = (export.output, items) {
+        let place = output.with_extension(export.settings.extension());
+        // The panel asked before it answered a file that is there, but not about one with another ending.
+        let overwrite = place == output;
+        app.apply(Action::SetOutput { id: item.id, output: place, overwrite });
+    }
+}
+
+/// The source, and what will become of it.
+fn summary(ui: &mut Ui, env: &Env, words: &AppWords, items: &[Item], first: &Item, export: &Export) {
+    if items.len() > 1 {
+        let count = items.len() as u64;
+        Text::new(words.several.text(count, &env.format().integer(count))).show(ui);
+    } else {
+        if !matches!(&first.info, Some(Ok(info)) if info.video.is_none()) {
+            // A column of its own gives the picture the width its height follows from.
+            Grid::of_columns(vec![SUMMARY_WIDTH]).show(ui, |ui, _| preview_picture(ui, words, first.picture.as_ref(), PictureSize::Fill));
+        }
+        Text::new(words.source_named.fill(&[("name", &text::file_name(&first.source))])).show(ui);
+        match &first.info {
+            None => {
+                Text::new(words.reading.clone()).shade(Shade::Muted).show(ui);
+            }
+            Some(Ok(info)) => {
+                for line in text::media(env, info) {
+                    Text::new(line).shade(Shade::Muted).show(ui);
+                }
+                if info.video.is_none() && export.settings.format.has_video() {
+                    Notice::new(Tone::Warn, words.choose_sound.clone()).show(ui);
+                }
+            }
+            Some(Err(error)) => {
+                Notice::new(Tone::Bad, text::error(env, error)).show(ui);
+            }
+        }
+    }
+    let output = export.output.as_ref().unwrap_or(&first.output).with_extension(export.settings.extension());
+    let name = if items.len() > 1 { words.output.as_str().to_owned() } else { words.output_named.fill(&[("name", &text::file_name(&output))]) };
+    Text::new(name).show(ui);
+    for line in text::settings(env, &export.settings).lines() {
+        Text::new(line.to_owned()).shade(Shade::Muted).show(ui);
+    }
+    match &first.status {
         Status::Done(report) => {
             for warning in &report.warnings {
-                Notice::new(Tone::Warn, text::warning(&env, *warning)).show(ui);
-            }
-            if Button::command(AppCommand::Reveal).show(ui).clicked() {
-                app.fire(AppCommand::Reveal);
+                Notice::new(Tone::Warn, text::warning(env, *warning)).show(ui);
             }
         }
         // A file that cannot be read says so above already.
-        Status::Failed { error, .. } if !matches!(item.info, Some(Err(_))) => {
-            Notice::new(Tone::Bad, text::error(&env, error)).show(ui);
+        Status::Failed { error, .. } if !matches!(first.info, Some(Err(_))) => {
+            Notice::new(Tone::Bad, text::error(env, error)).show(ui);
+        }
+        Status::Encoding { .. } => {
+            Text::new(words.running.clone()).shade(Shade::Muted).show(ui);
         }
         _ => {}
     }
 }
 
-fn preset(ui: &mut Ui, app: &mut App, item: &Item, editable: bool) {
-    let words = Env::of(ui).words::<AppWords>();
-    let before = item.preset.clone().unwrap_or_default();
-    let entries = app.preset_entries(&words, &before);
-    let (mut name, mut format) = (before.clone(), item.settings.format);
-    let prefs = app.store.get();
-    let formats: Vec<Entry<OutputFormat>> = OutputFormat::ALL
-        .into_iter()
-        .filter(|known| prefs.offers(*known) || *known == format)
-        .map(|format| Entry::new(format, text::format_name(format)))
-        .collect();
-    FieldGroup::new(words.preset.clone()).show(ui, |ui, _| {
-        Field::new(words.preset.clone()).enabled(editable).show(ui, |ui, _| {
-            Select::new(words.preset.clone(), Bind::bound(&mut name), &entries).placeholder(words.custom.clone()).sizing(Sizing::FillWidth).show(ui);
+fn settings(ui: &mut Ui, app: &App, words: &AppWords, item: &Item, several: bool, on: bool, export: &mut Export) {
+    let (was, preset_was) = (export.settings.clone(), export.preset.clone().unwrap_or_else(|| text::NO_PRESET.to_owned()));
+    let (mut format, mut preset) = (was.format, preset_was.clone());
+    let formats = app.format_entries(Some(format));
+    let presets = app.preset_entries(words, &preset);
+    FieldGroup::new(words.export_settings.clone()).show(ui, |ui, _| {
+        pick(ui, &words.format, &mut format, &formats, on);
+        Field::new(words.preset.clone()).enabled(on).show(ui, |ui, _| {
+            Select::new(words.preset.clone(), Bind::bound(&mut preset), &presets)
+                .placeholder(words.custom.clone())
+                .sizing(Sizing::FillWidth)
+                .show(ui);
         });
-        Field::new(words.format.clone()).enabled(editable).show(ui, |ui, _| {
-            Select::new(words.format.clone(), Bind::bound(&mut format), &formats).sizing(Sizing::FillWidth).show(ui);
-        });
+        if !several {
+            output(ui, words, item, on, export);
+        }
     });
-    if name != before {
-        app.choose_preset(&name);
-    } else if format != item.settings.format {
-        app.edit_selected(&item.settings, &Settings { format, ..item.settings.clone() });
+    let chosen = if preset != preset_was { app.preset_named(&preset) } else { app.preset_for(format).filter(|_| format != was.format) };
+    if let Some(preset) = chosen {
+        export.settings = preset.settings;
+        export.preset = Some(preset.name);
+        return;
+    }
+    export.settings.format = format;
+    if format.has_video() {
+        let pages = [Entry::new(Page::Video, words.video.clone()), Entry::new(Page::Audio, words.audio.clone())];
+        Segmented::new(words.export_settings.clone(), Bind::bound(&mut export.page), &pages).show(ui);
+    }
+    if format.has_video() && export.page == Page::Video {
+        picture(ui, &mut export.settings, on);
+    } else {
+        sound(ui, &mut export.settings, on);
+    }
+    if export.settings != was {
+        export.preset = None;
+    }
+}
+
+/// Where the output goes; its ending follows the format.
+fn output(ui: &mut Ui, words: &AppWords, item: &Item, on: bool, export: &mut Export) {
+    let extension = export.settings.extension();
+    let place = export.output.as_ref().unwrap_or(&item.output).with_extension(extension);
+    let mut path = place.display().to_string();
+    let request = PickRequest::save("output")
+        .filter(text::format_name(export.settings.format), &[extension])
+        .directory(place.parent().unwrap_or(&place))
+        .file_name(text::file_name(&place))
+        .suggested_extension(extension);
+    let mut picked = None;
+    Field::new(words.output_file.clone()).enabled(on).show(ui, |ui, _| {
+        picked = PathRow::new(words.output_file.clone(), Bind::bound(&mut path)).entry(PathEntry::Picked).pick(request.clone()).show(ui).picked;
+    });
+    if let Some(path) = picked {
+        export.output = Some(path.into());
     }
 }
 
@@ -299,28 +383,4 @@ fn sound(ui: &mut Ui, settings: &mut Settings, on: bool) {
         }
         pick(ui, &words.channels, &mut settings.channels, &channels, on);
     });
-}
-
-fn output(ui: &mut Ui, app: &mut App, item: &Item, several: bool, on: bool) {
-    let words = Env::of(ui).words::<AppWords>();
-    if !several {
-        let mut path = item.output.display().to_string();
-        let extension = item.settings.extension();
-        let request = PickRequest::save("output")
-            .filter(text::format_name(item.settings.format), &[extension])
-            .directory(item.output.parent().unwrap_or(&item.output))
-            .file_name(text::file_name(&item.output))
-            .suggested_extension(extension);
-        let mut picked = None;
-        Field::new(words.file.clone()).enabled(on).show(ui, |ui, _| {
-            picked = PathRow::new(words.file.clone(), Bind::bound(&mut path)).entry(PathEntry::Picked).pick(request.clone()).show(ui).picked;
-        });
-        if let Some(path) = picked {
-            // The panel asked before it answered a file that is there.
-            app.apply(Action::SetOutput { id: item.id, output: path.into(), overwrite: true });
-        }
-    }
-    for command in [AppCommand::Duplicate, AppCommand::SavePreset] {
-        Button::command(command).show(ui);
-    }
 }

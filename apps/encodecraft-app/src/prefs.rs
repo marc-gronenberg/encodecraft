@@ -1,3 +1,6 @@
+use crate::workspace::Pane;
+use craft::behavior::dock::Workspace;
+use craft::browse::places::PlacesSettings;
 use craft::settings::Settings as Stored;
 use encodecraft_core::OutputFormat;
 use encodecraft_queue::{Folder, Preset, Watched, built_in};
@@ -13,6 +16,16 @@ pub struct Prefs {
     pub presets: Presets,
     pub formats: Formats,
     pub watch: Watch,
+    /// The folders kept in the media browser.
+    pub places: PlacesSettings,
+    pub window: Window,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Window {
+    /// How the user arranged the panels; none for the first arrangement.
+    pub workspace: Option<Workspace<Pane>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -45,10 +58,18 @@ pub struct Formats {
     pub extra: Vec<OutputFormat>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Watch {
     pub folders: Vec<WatchedFolder>,
+    /// Whether a file that arrives starts the queue.
+    pub auto: bool,
+}
+
+impl Default for Watch {
+    fn default() -> Self {
+        Watch { folders: Vec::new(), auto: true }
+    }
 }
 
 /// A folder whose new files are converted by themselves.

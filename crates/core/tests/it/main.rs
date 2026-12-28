@@ -5,7 +5,7 @@ mod oracle;
 
 use craft_media::isobmff::{Brand, FourCc, Mp4Writer, PcmConfig, SampleEntry, TrackConfig, WriteSample, WriterOptions};
 use craft_video::prores;
-use encodecraft_core::{Channels, Container, Control, Error, Job, OutputFormat, Settings, convert, probe};
+use encodecraft_core::{Channels, Container, Control, Error, Job, OutputFormat, Settings, convert, first_picture, probe};
 use std::path::{Path, PathBuf};
 
 const FPS: u32 = 25;
@@ -49,6 +49,21 @@ fn run(job: &Job) -> encodecraft_core::Report {
 /// Whether the engine reads the file type back. The tests against ffmpeg judge the others.
 fn readable(container: Container) -> bool {
     !matches!(container, Container::Ts | Container::Avi | Container::Mxf)
+}
+
+#[test]
+fn the_first_and_the_reached_picture_can_be_looked_at() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = movie(folder.path());
+    let first = first_picture(&source).unwrap().unwrap();
+    assert_eq!((first.width, first.height, first.rgba.len()), (128, 64, 128 * 64 * 4));
+    // A grey of 300 on the scale from 64 to 940.
+    assert!(first.rgba.as_chunks::<4>().0.iter().all(|p| p[..3].iter().all(|v| v.abs_diff(69) <= 2) && p[3] == 255), "{:?}", &first.rgba[..4]);
+    let control = Control::default();
+    convert(&job(&source, "small.mp4", OutputFormat::H264), &control).unwrap();
+    assert_eq!(control.preview().map(|picture| (picture.width, picture.height)), Some((128, 64)));
+    run(&job(&source, "sound.wav", OutputFormat::Wav));
+    assert!(first_picture(&folder.path().join("sound.wav")).unwrap().is_none());
 }
 
 /// Seconds at which the sound first gets loud.

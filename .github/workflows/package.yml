@@ -27,6 +27,7 @@ jobs:
             ~/.cargo/git
             target/*/release
           key: package-${{ hashFiles('Cargo.lock') }}
+          restore-keys: package-
       - run: rustup update stable && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: packaging/macos/package.sh
       - uses: actions/upload-artifact@v4

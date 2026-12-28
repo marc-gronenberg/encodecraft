@@ -1,5 +1,5 @@
 use crate::{Folder, Preset, names};
-use encodecraft_core::{Control, Error, Job, MediaInfo, Report, Settings, convert, probe};
+use encodecraft_core::{Control, Error, Job, MediaInfo, Preview, Report, Settings, convert, first_picture, probe};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -13,7 +13,7 @@ pub struct ItemId(pub u64);
 #[non_exhaustive]
 pub enum Status {
     Ready,
-    Encoding { progress: f32, remaining: Option<Duration> },
+    Encoding { progress: f32, elapsed: Duration, remaining: Option<Duration> },
     Done(Arc<Report>),
     Failed { error: Arc<Error>, reached: f32 },
     Cancelled { reached: f32 },
@@ -37,6 +37,8 @@ pub struct Item {
     pub source: PathBuf,
     /// What the source holds; `None` until it has been read.
     pub info: Option<Result<MediaInfo, Arc<Error>>>,
+    /// The source's first picture, once it has been read and if it has one.
+    pub picture: Option<Arc<Preview>>,
     pub settings: Settings,
     /// The preset the settings come from, `None` once they were changed.
     pub preset: Option<String>,
@@ -50,7 +52,7 @@ pub struct Item {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum Action {
-    /// Adds each file as one item.
+    /// Adds each file as one item, after the other outputs of the same source.
     Add {
         files: Vec<PathBuf>,
         preset: Preset,
@@ -59,9 +61,9 @@ pub enum Action {
     /// Adds another output of the item's source, with the same settings.
     Duplicate(ItemId),
     Remove(ItemId),
-    /// Moves items, in their order, before the item at `to` of the list without them.
-    Move {
-        ids: Vec<ItemId>,
+    /// Moves every output of these sources, in their order, before the source at `to` of the sources without them.
+    MoveSources {
+        sources: Vec<PathBuf>,
         to: usize,
     },
     SetPreset {
@@ -106,11 +108,20 @@ pub enum Refused {
     NothingToDo,
 }
 
-/// The queue at one moment.
+/// The queue at one moment. The outputs of a source stand together.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub items: Vec<Item>,
     pub running: bool,
+    /// The picture the running conversion has reached.
+    pub reached: Option<Arc<Preview>>,
+}
+
+impl Snapshot {
+    /// The sources in the queue's order, each with its outputs.
+    pub fn sources(&self) -> impl Iterator<Item = &[Item]> {
+        self.items.chunk_by(|a, b| a.source == b.source)
+    }
 }
 
 #[derive(Default)]
@@ -167,7 +178,8 @@ impl State {
     fn add(&mut self, item: Item) {
         let id = ItemId(self.next_id);
         self.next_id += 1;
-        self.items.push(Item { id, ..item });
+        let at = self.items.iter().rposition(|other| other.source == item.source).map_or(self.items.len(), |last| last + 1);
+        self.items.insert(at, Item { id, ..item });
     }
 
     /// Makes the item wait again. One that is done keeps the file it wrote: its next output gets a name of its own.
@@ -203,9 +215,11 @@ impl Queue {
             && let Some(item) = items.iter_mut().find(|item| item.id == *id)
         {
             let progress = control.progress();
-            item.status = Status::Encoding { progress, remaining: remaining(progress, started.elapsed()) };
+            let elapsed = started.elapsed();
+            item.status = Status::Encoding { progress, elapsed, remaining: remaining(progress, elapsed) };
         }
-        Snapshot { items, running: state.running }
+        let reached = state.current.as_ref().and_then(|(_, control, _)| control.preview());
+        Snapshot { items, running: state.running, reached }
     }
 
     pub fn apply(&self, action: Action) -> Result<(), Refused> {
@@ -217,9 +231,11 @@ impl Queue {
                     let mut reserved = state.reserved(None);
                     reserved.insert(source.clone());
                     let output = folder.output_for(&source, preset.settings.extension(), taken(&reserved));
+                    let known = state.items.iter().find(|item| item.source == source);
                     state.add(Item {
                         id: ItemId(0),
-                        info: state.items.iter().find(|item| item.source == source).and_then(|item| item.info.clone()),
+                        info: known.and_then(|item| item.info.clone()),
+                        picture: known.and_then(|item| item.picture.clone()),
                         source,
                         settings: preset.settings.clone(),
                         preset: Some(preset.name.clone()),
@@ -241,9 +257,10 @@ impl Queue {
                 state.idle(id)?;
                 state.items.retain(|item| item.id != id);
             }
-            Action::Move { ids, to } => {
-                let (moved, mut rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut state.items).into_iter().partition(|item| ids.contains(&item.id));
-                let at = to.min(rest.len());
+            Action::MoveSources { sources, to } => {
+                let (moved, mut rest): (Vec<Item>, Vec<Item>) =
+                    std::mem::take(&mut state.items).into_iter().partition(|item| sources.contains(&item.source));
+                let at = rest.chunk_by(|a, b| a.source == b.source).take(to).map(<[Item]>::len).sum::<usize>();
                 rest.splice(at..at, moved);
                 state.items = rest;
             }
@@ -351,7 +368,7 @@ fn convert_items(shared: &Shared) {
                 if state.running {
                     let next = state.items.iter_mut().find(|item| matches!(item.status, Status::Ready));
                     if let Some(item) = next {
-                        item.status = Status::Encoding { progress: 0.0, remaining: None };
+                        item.status = Status::Encoding { progress: 0.0, elapsed: Duration::ZERO, remaining: None };
                         let job = Job {
                             input: item.source.clone(),
                             output: item.output.clone(),
@@ -408,8 +425,19 @@ fn probe_items(shared: &Shared) {
         let info = std::panic::catch_unwind(|| probe(&source))
             .unwrap_or_else(|_| Err(Error::Damaged("the file could not be read".into())))
             .map_err(Arc::new);
+        let has_picture = info.as_ref().is_ok_and(|info| info.video.is_some());
         for item in shared.lock().items.iter_mut().filter(|item| item.source == source) {
             item.info = Some(info.clone());
+        }
+        (shared.wake)();
+        if !has_picture {
+            continue;
+        }
+        // A picture that cannot be shown here fails the conversion with a reason; the queue does without it.
+        let Ok(Ok(Some(picture))) = std::panic::catch_unwind(|| first_picture(&source)) else { continue };
+        let picture = Arc::new(picture);
+        for item in shared.lock().items.iter_mut().filter(|item| item.source == source) {
+            item.picture = Some(Arc::clone(&picture));
         }
         (shared.wake)();
     }

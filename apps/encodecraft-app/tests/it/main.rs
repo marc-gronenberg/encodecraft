@@ -1,7 +1,7 @@
 //! The window, driven as a user drives it, without a display.
 
+use craft::browse::ui::places::PlacesWords;
 use craft::settings::Location;
-use craft::timeline::ui::RenderQueueWords;
 use craft::ui::runtime::commands::CommandSet as _;
 use craft::ui::runtime::env::WordSet;
 use craft::ui::testing::snapshot::Renderer;
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-const WINDOW: egui::Vec2 = egui::vec2(1120.0, 720.0);
+const WINDOW: egui::Vec2 = egui::vec2(1280.0, 800.0);
 /// How long a conversion of a second of sound may take on a busy machine.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -27,11 +27,18 @@ fn open(language: &str) -> (Shown, Fixture) {
 
 /// The window with the programs for downloads in the folder `tools`.
 fn open_with(language: &str, tools: &Path) -> (Shown, Fixture) {
+    let (app, mut fixture) = closed(language, tools);
+    fixture.settle();
+    (app, fixture)
+}
+
+/// The window before its first frame.
+fn closed(language: &str, tools: &Path) -> (Shown, Fixture) {
     let services = Services::at(Location::Memory, Tools::only(tools.into())).expect("the queue's threads start");
     let app = Rc::new(RefCell::new(App::new(&egui::Context::default(), services, None)));
     app.borrow_mut().set_language(language);
     let mut fixture = app_fixture(Rc::clone(&app));
-    fixture.window(WINDOW).settle();
+    fixture.window(WINDOW);
     (app, fixture)
 }
 
@@ -80,9 +87,29 @@ fn wait(app: &Shown, fixture: &mut Fixture, what: &str, holds: impl Fn(&App) -> 
     }
 }
 
+fn wait_shown(fixture: &mut Fixture, text: &str) {
+    let start = Instant::now();
+    while !texts(fixture.settle()).contains(text) {
+        assert!(start.elapsed() < PATIENCE, "{text:?} never showed in:\n{}", texts(fixture));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn click(fixture: &mut Fixture, label: &str) {
     let target = fixture.by_label(label).unwrap_or_else(|| panic!("{label:?} is not shown in:\n{}", texts(fixture)));
     fixture.click(&target).settle();
+}
+
+/// The middle of `text` where it is painted first.
+fn place(fixture: &Fixture, text: &str) -> egui::Pos2 {
+    let painted = fixture.texts().iter().find(|painted| painted.text == text);
+    painted.unwrap_or_else(|| panic!("{text:?} is not shown in:\n{}", texts(fixture))).rect.center()
+}
+
+fn double_click(fixture: &mut Fixture, text: &str) {
+    let at = place(fixture, text);
+    fixture.click_at(at);
+    fixture.click_at(at).settle();
 }
 
 fn read(app: &App) -> bool {
@@ -92,12 +119,36 @@ fn read(app: &App) -> bool {
 /// Every word the window can show has a German row; those that read the same in German are named here.
 #[test]
 fn german_has_every_word() {
-    const SAME: &[&str] = &["Format", "Link", "Stereo", "Mono", "Name", "H.264, 4K", "H.264, Full HD", "ProRes 422 Proxy", "H.265, 4K"];
+    const SAME: &[&str] = &[
+        "Format",
+        "Link",
+        "Stereo",
+        "Mono",
+        "Name",
+        "H.264, 4K",
+        "H.264, Full HD",
+        "ProRes 422 Proxy",
+        "H.265, 4K",
+        "Video",
+        "Audio",
+        "Status",
+        "Menu",
+        "Auto",
+        "…",
+        "Downloads",
+    ];
     let german = I18N.from_code("de").expect("German is offered");
     let mut english: Vec<String> = encodecraft_app::word_lists().into_iter().flatten().map(|word| word.english.to_owned()).collect();
-    // Counts are plural rows, which `check_all` below reads; the app has its own text for the empty queue.
-    let elsewhere = |word: &str| word.starts_with("{n} ") || word.starts_with("Send exports here");
-    english.extend(<RenderQueueWords as WordSet>::WORDS.iter().map(|word| word.english.to_owned()));
+    // Counts are plural rows, which `check_all` below reads.
+    let elsewhere = |word: &str| word.starts_with("{n} ") || word.starts_with("Show {n} ");
+    let library = [
+        craft::ui::docking::DockWords::WORDS,
+        craft::ui::menu::MenuWords::WORDS,
+        craft::ui::patterns::form_dialogs::PathRowWords::WORDS,
+        craft::ui::text::TextWords::WORDS,
+        PlacesWords::WORDS,
+    ];
+    english.extend(library.into_iter().flatten().map(|word| word.english.to_owned()));
     english.extend(encodecraft_queue::built_in().into_iter().map(|preset| preset.name));
     english.extend(AppCommand::defs().expect("valid commands").into_iter().map(|def| def.label.to_string()));
     let missing: Vec<&String> =
@@ -110,15 +161,21 @@ fn german_has_every_word() {
 fn adds_a_file_changes_its_preset_and_converts_it() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let (app, mut fixture) = open("en");
-    assert!(texts(&fixture).contains("Add files, or drop them on this window."), "{}", texts(&fixture));
+    assert!(texts(&fixture).contains("Add sources, or drop files on this window."), "{}", texts(&fixture));
     app.borrow_mut().add(vec![tone(folder.path(), "tone.wav")]);
     wait(&app, &mut fixture, "the source is read", read);
-    assert!(texts(&fixture).contains("48 kHz, Stereo"), "{}", texts(&fixture));
 
     // A new file is selected, so a preset is for it.
     app.borrow_mut().choose_preset("MP3, high quality");
     fixture.settle();
     assert_eq!(app.borrow().snapshot().items[0].output, folder.path().join("tone.mp3"));
+
+    app.borrow_mut().fire(AppCommand::ExportSettings);
+    fixture.settle();
+    let shown = texts(&fixture);
+    assert!(shown.contains("Export Settings") && shown.contains("48 kHz, Stereo") && shown.contains("MP3, 320 kbit/s"), "{shown}");
+    click(&mut fixture, "OK");
+    assert!(app.borrow().snapshot().items[0].preset.is_some(), "OK without a change keeps the preset");
 
     click(&mut fixture, "Start Queue");
     wait(&app, &mut fixture, "the queue ends", |app| !app.snapshot().running);
@@ -126,6 +183,66 @@ fn adds_a_file_changes_its_preset_and_converts_it() {
     assert!(matches!(status, Status::Done(_)), "{status:?}");
     assert!(texts(&fixture).contains("Done"), "{}", texts(&fixture));
     assert!(std::fs::metadata(folder.path().join("tone.mp3")).expect("the output is there").len() > 10_000);
+}
+
+#[test]
+fn sources_hold_several_outputs_and_change_their_order() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().add(vec![tone(folder.path(), "one.wav"), tone(folder.path(), "two.wav")]);
+    wait(&app, &mut fixture, "the sources are read", read);
+
+    // A preset for a source is another output of it, for an output it takes the place of the one before.
+    let at = place(&fixture, "one.wav");
+    fixture.click_at(at).settle();
+    double_click(&mut fixture, "MP3, speech");
+    let names = |app: &Shown| -> Vec<String> {
+        let name = |path: &Path| path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+        app.borrow().snapshot().items.iter().map(|item| name(&item.output)).collect()
+    };
+    assert_eq!(names(&app), ["one.mp4", "one.mp3", "two.mp4"]);
+
+    let (from, to) = (place(&fixture, "two.wav"), place(&fixture, "one.wav"));
+    fixture.drag_at(from, to - from - egui::vec2(0.0, 9.0)).settle();
+    assert_eq!(names(&app), ["two.mp4", "one.mp4", "one.mp3"]);
+
+    double_click(&mut fixture, "two.wav");
+    assert!(craft::ui::testing::snapshot::modal_open(fixture.ctx()), "{}", texts(&fixture));
+}
+
+#[test]
+fn a_folder_shows_its_media_to_add() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    tone(folder.path(), "one.wav");
+    std::fs::write(folder.path().join("notes.txt"), "no media").expect("a writable folder");
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().browse(folder.path().to_owned());
+    wait_shown(&mut fixture, "one.wav");
+    assert!(!texts(&fixture).contains("notes.txt"), "{}", texts(&fixture));
+    double_click(&mut fixture, "one.wav");
+    assert_eq!(app.borrow().snapshot().items.len(), 1);
+}
+
+#[test]
+fn a_preset_is_dragged_onto_an_output() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().add(vec![tone(folder.path(), "one.wav")]);
+    wait(&app, &mut fixture, "the source is read", read);
+    let (from, to) = (place(&fixture, "MP3, speech"), place(&fixture, "Ready"));
+    fixture.drag_at(from, to - from).settle();
+    assert_eq!(app.borrow().snapshot().items[0].preset.as_deref(), Some("MP3, speech"));
+}
+
+#[test]
+fn panels_are_hidden_and_come_back() {
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().fire(AppCommand::ShowMedia);
+    fixture.settle();
+    assert!(!texts(&fixture).contains("Choose a folder to see"), "{}", texts(&fixture));
+    app.borrow_mut().fire(AppCommand::ResetWorkspace);
+    fixture.settle();
+    assert!(texts(&fixture).contains("Choose a folder to see"), "{}", texts(&fixture));
 }
 
 #[test]
@@ -246,22 +363,24 @@ fn a_watched_folder_converts_until_it_is_let_go() {
     tone(folder.path(), "tone.wav");
     wait(&app, &mut fixture, "the file is converted", |_| folder.path().join(WATCH_OUTPUT).join("tone.flac").exists());
     assert!(texts(&fixture).contains("1 folder watched"), "{}", texts(&fixture));
-    app.borrow_mut().fire(AppCommand::Watched);
+    click(&mut fixture, "Watched Folders");
+    assert!(texts(&fixture).contains("FLAC, lossless"), "{}", texts(&fixture));
+    let name = folder.path().file_name().and_then(|name| name.to_str()).expect("a name").to_owned();
+    let at = place(&fixture, &name);
+    fixture.click_at(at).settle();
+    app.borrow_mut().fire(AppCommand::Unwatch);
     fixture.settle();
-    assert!(texts(&fixture).contains("Watched Folders"), "{}", texts(&fixture));
-    fixture.key(egui::Key::Enter, egui::Modifiers::NONE).settle();
-    // Nothing was changed, so it is still watched.
-    assert!(texts(&fixture).contains("1 folder watched"), "{}", texts(&fixture));
+    assert!(!texts(&fixture).contains("1 folder watched"), "{}", texts(&fixture));
 }
 
 #[test]
 fn the_language_changes_at_once() {
     let (app, mut fixture) = open("en");
-    assert!(texts(&fixture).contains("Settings"));
+    assert!(texts(&fixture).contains("Preset Browser"));
     app.borrow_mut().set_language("de");
     fixture.settle();
     let shown = texts(&fixture);
-    assert!(shown.contains("Einstellungen") && !shown.contains("Settings"), "{shown}");
+    assert!(shown.contains("Vorgabenbrowser") && !shown.contains("Preset Browser"), "{shown}");
 }
 
 /// Writes pictures of the window to `ENCODECRAFT_SHOTS`, from the files in `ENCODECRAFT_SHOT_FILES`.
@@ -272,10 +391,11 @@ fn pictures() {
     let to = PathBuf::from(std::env::var_os("ENCODECRAFT_SHOTS").expect("ENCODECRAFT_SHOTS names a folder"));
     let files: Vec<PathBuf> = std::env::var_os("ENCODECRAFT_SHOT_FILES").map(|files| std::env::split_paths(&files).collect()).unwrap_or_default();
     let mut renderer = Renderer::new();
-    for language in ["de", "en"] {
+    let only = std::env::var("ENCODECRAFT_SHOT_LANGUAGE").ok();
+    for language in ["de", "en"].into_iter().filter(|language| only.as_deref().is_none_or(|only| only == *language)) {
         let tools = tempfile::tempdir().expect("a temporary folder");
         stand_ins(tools.path());
-        let (app, mut fixture) = open_with(language, tools.path());
+        let (app, mut fixture) = closed(language, tools.path());
         fixture.pixels_per_point(2.0).record_paint();
         let mut shoot = |fixture: &mut Fixture, name: &str| {
             fixture.settle();
@@ -285,6 +405,8 @@ fn pictures() {
             renderer.render(fixture.ctx(), paint).expect("a picture").save(to.join(format!("{language}-{name}.png"))).expect("a writable folder");
         };
         shoot(&mut fixture, "empty");
+        app.borrow_mut().browse(files[0].parent().expect("a folder").to_owned());
+        wait_shown(&mut fixture, "Trailer.mov");
         app.borrow_mut().add(files.clone());
         wait(&app, &mut fixture, "the sources are read", read);
         // The last file is a sound file, the first ones hold a picture.
@@ -295,7 +417,14 @@ fn pictures() {
         app.borrow_mut().select(0);
         shoot(&mut fixture, "queue");
         app.borrow_mut().choose_preset("H.265, like the source");
-        shoot(&mut fixture, "hevc");
+        app.borrow_mut().fire(AppCommand::Duplicate);
+        fixture.settle();
+        app.borrow_mut().select(1);
+        app.borrow_mut().choose_preset("H.264, small file");
+        app.borrow_mut().select(0);
+        app.borrow_mut().fire(AppCommand::ExportSettings);
+        shoot(&mut fixture, "export");
+        fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
         app.borrow_mut().fire(AppCommand::Settings);
         shoot(&mut fixture, "settings");
         fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
@@ -304,20 +433,17 @@ fn pictures() {
         shoot(&mut fixture, "download");
         fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
         app.borrow_mut().watch(tools.path().join("Kamera"));
-        app.borrow_mut().fire(AppCommand::Watched);
+        click(&mut fixture, if language == "de" { "Überwachte Ordner" } else { "Watched Folders" });
         shoot(&mut fixture, "watched");
-        fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
+        click(&mut fixture, if language == "de" { "Warteschlange" } else { "Queue" });
         app.borrow_mut().save_to(tools.path().join("Filme"));
         app.borrow_mut().download("https://example.com/song", true, false);
         app.borrow_mut().download("https://example.com/slow", false, false);
         std::thread::sleep(Duration::from_secs(1));
         app.borrow_mut().fire(AppCommand::Start);
-        wait(
-            &app,
-            &mut fixture,
-            "the second file runs",
-            |app| matches!(app.snapshot().items.get(1).map(|item| &item.status), Some(Status::Encoding { progress, .. }) if *progress > 0.2),
-        );
+        wait(&app, &mut fixture, "the second file runs", |app| {
+            app.snapshot().items.iter().skip(1).any(|item| matches!(item.status, Status::Encoding { progress, .. } if progress > 0.2))
+        });
         shoot(&mut fixture, "running");
         app.borrow_mut().fire(AppCommand::SavePreset);
         shoot(&mut fixture, "dialog");

@@ -151,13 +151,17 @@ fn stop_puts_the_item_back_and_cancel_does_not() {
 }
 
 #[test]
-fn moves_items_together() {
+fn the_outputs_of_a_source_stay_together() {
     let dir = tempfile::tempdir().unwrap();
     let files: Vec<PathBuf> = ["a.wav", "b.wav", "c.wav", "d.wav"].map(|name| dir.path().join(name)).to_vec();
     let queue = queue_of(&files, OutputFormat::Flac);
     let id = |at: usize| queue.snapshot().items[at].id;
-    queue.apply(Action::Move { ids: vec![id(0), id(2)], to: 2 }).unwrap();
-    assert_eq!(names(&queue.snapshot().items), ["b.flac", "d.flac", "a.flac", "c.flac"]);
+    queue.apply(Action::Duplicate(id(0))).unwrap();
+    assert_eq!(names(&queue.snapshot().items), ["a.flac", "a 2.flac", "b.flac", "c.flac", "d.flac"]);
+    queue.apply(Action::MoveSources { sources: vec![files[0].clone(), files[2].clone()], to: 1 }).unwrap();
+    assert_eq!(names(&queue.snapshot().items), ["b.flac", "a.flac", "a 2.flac", "c.flac", "d.flac"]);
+    let snapshot = queue.snapshot();
+    assert_eq!(snapshot.sources().map(<[Item]>::len).collect::<Vec<_>>(), [1, 2, 1, 1]);
     assert_eq!(queue.apply(Action::Remove(ItemId(99))), Err(Refused::NoSuchItem));
 }
 
@@ -183,7 +187,7 @@ fn a_watched_folder_converts_what_arrives_once() {
 
     let queue = Arc::new(Queue::new(|| {}).unwrap());
     let watcher = Watcher::new(Arc::clone(&queue), every).unwrap();
-    watcher.set(watched());
+    watcher.set(watched(), true);
     std::thread::sleep(3 * every);
     assert!(queue.snapshot().items.is_empty());
 
@@ -203,13 +207,16 @@ fn a_watched_folder_converts_what_arrives_once() {
     assert_eq!(queue.snapshot().items.len(), 2);
 
     // Not watched any more, and then again: nothing is converted twice.
-    watcher.set(Vec::new());
+    watcher.set(Vec::new(), true);
     wav(dir.path(), "late.wav", 1);
     std::thread::sleep(3 * every);
     assert_eq!(queue.snapshot().items.len(), 2);
-    watcher.set(watched());
+    // Without a start of its own, the new file waits.
+    watcher.set(watched(), false);
     let items = wait(&queue, |items| items.len() == 3);
     assert!(items[2].source.ends_with("late.wav"));
+    std::thread::sleep(every);
+    assert!(matches!(queue.snapshot().items[2].status, Status::Ready) && !queue.snapshot().running);
 }
 
 #[test]

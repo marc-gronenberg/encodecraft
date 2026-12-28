@@ -1,11 +1,12 @@
 //! Decoded frames to the planes an encoder takes: rotation, scaling, chroma layout, bit depth and
 //! range, all in one pass per plane.
 
-use crate::source::Colour;
+use crate::source::{Colour, VideoTrack};
 use crate::{Error, Result};
 use craft_video::frame::VideoFrame;
 use craft_video::frame::{ColorFamily, Plane, Samples};
 use rayon::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Limited-range YCbCr, rows packed.
 pub(crate) struct Planes {
@@ -178,6 +179,36 @@ pub(crate) fn rgba(p: &Planes, matrix: u8) -> Vec<u8> {
         }
     });
     out
+}
+
+/// The most a [`Preview`] measures.
+const PREVIEW_SIZE: (u32, u32) = (480, 270);
+
+/// A small picture for the eye: RGBA, 8 bits, rows packed. HDR is shown without tone mapping, so it looks flat.
+pub struct Preview {
+    /// Apart from every other picture's in this run of the program, so that a window knows a new one.
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl std::fmt::Debug for Preview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Preview({} × {})", self.width, self.height)
+    }
+}
+
+static PREVIEWS: AtomicU64 = AtomicU64::new(1);
+
+/// `frame` upright, with square pixels and small.
+pub(crate) fn preview(frame: &VideoFrame, video: &VideoTrack, colour: Colour) -> Result<Preview> {
+    let (across, down) = video.pixel_aspect.or(frame.sar).filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((1, 1));
+    let wide = (f64::from(frame.width()) * f64::from(across) / f64::from(down)).round() as u32;
+    let natural = if video.turns % 2 == 1 { (frame.height(), wide) } else { (wide, frame.height()) };
+    let (width, height) = fitted(natural, Some(PREVIEW_SIZE));
+    let planes = prepare(frame, video.turns, colour, Target { width, height, chroma_y: 0, bits: 8 })?;
+    Ok(Preview { id: PREVIEWS.fetch_add(1, Ordering::Relaxed), width, height, rgba: rgba(&planes, colour.matrix) })
 }
 
 /// The size a picture gets: inside `max`, never larger than the source, both sides even.
