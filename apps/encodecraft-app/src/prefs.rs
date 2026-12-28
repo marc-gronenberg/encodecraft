@@ -1,4 +1,5 @@
 use craft::settings::Settings as Stored;
+use encodecraft_core::OutputFormat;
 use encodecraft_queue::{Folder, Preset, built_in};
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +10,7 @@ pub struct Prefs {
     pub general: General,
     pub output: Output,
     pub presets: Presets,
+    pub formats: Formats,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,6 +36,13 @@ pub struct Presets {
     pub own: Vec<Preset>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Formats {
+    /// The less common formats the user switched on.
+    pub extra: Vec<OutputFormat>,
+}
+
 impl Stored for Prefs {
     const APP_ID: &'static str = crate::APP_ID;
     const SCHEMA_VERSION: u32 = 1;
@@ -43,6 +52,11 @@ impl Prefs {
     /// Every preset, the built-in ones first.
     pub fn all_presets(&self) -> Vec<Preset> {
         built_in().into_iter().chain(self.presets.own.iter().cloned()).collect()
+    }
+
+    /// Whether the app offers `format`.
+    pub fn offers(&self, format: OutputFormat) -> bool {
+        format.is_common() || self.formats.extra.contains(&format)
     }
 
     /// The preset newly added files get.

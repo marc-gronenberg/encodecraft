@@ -31,7 +31,7 @@ use craft::ui::shell::app::ShellApp;
 use craft::ui::shell::embed::CloseDecision;
 use craft::ui::shell::{AppShell, SuiteFollow, Title, TitleBar};
 use egui::{Context, Rect, Ui, ViewportId, pos2};
-use encodecraft_core::Settings;
+use encodecraft_core::{OutputFormat, Settings};
 use encodecraft_queue::{Action, Folder, Item, ItemId, Preset, Queue, Refused, Snapshot, Status};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::path::PathBuf;
@@ -44,6 +44,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 /// The file types the Add Files panel offers.
 const MEDIA: &[&str] = &["mov", "mp4", "m4v", "mkv", "webm", "mp3", "m4a", "aac", "wav", "flac", "aiff", "aif", "ogg", "oga", "opus", "caf"];
 const SAVE_PRESET: &str = "encodecraft.savePreset";
+const FORMATS: &str = "encodecraft.formats";
 
 /// What the app runs on besides its window.
 pub struct Services {
@@ -217,10 +218,14 @@ impl App {
     }
 
     /// The presets as rows of a select, the user's own under a heading.
-    pub(crate) fn preset_entries(&self, words: &AppWords) -> Vec<Entry<String>> {
+    /// `current` is among them even when its format was switched off since.
+    pub(crate) fn preset_entries(&self, words: &AppWords, current: &str) -> Vec<Entry<String>> {
         let prefs = self.store.get();
-        let mut entries: Vec<Entry<String>> =
-            encodecraft_queue::built_in().into_iter().map(|preset| Entry::new(preset.name.clone(), self.preset_label(&preset.name))).collect();
+        let mut entries: Vec<Entry<String>> = encodecraft_queue::built_in()
+            .into_iter()
+            .filter(|preset| prefs.offers(preset.settings.format) || preset.name == current)
+            .map(|preset| Entry::new(preset.name.clone(), self.preset_label(&preset.name)))
+            .collect();
         if !prefs.presets.own.is_empty() {
             entries.push(Entry::separator());
             entries.push(Entry::heading(words.own_presets.clone()));
@@ -306,6 +311,23 @@ impl App {
                     ParamDialog::new(SAVE_PRESET, title.clone(), vec![name]).values(Bind::bound(fields))
                 }));
             }
+            AppCommand::Settings => {
+                let prefs = self.store.get();
+                let mut rows = Vec::new();
+                for (heading, video) in [(&words.more_video, true), (&words.more_sound, false)] {
+                    rows.push(Param::section(heading.clone()));
+                    let formats = OutputFormat::ALL.into_iter().filter(|format| !format.is_common() && format.has_video() == video);
+                    rows.extend(
+                        formats
+                            .map(|format| (format, prefs.offers(format)))
+                            .map(|(format, on)| Param::new(format_key(format), text::format_name(format), ParamKind::bool(on))),
+                    );
+                }
+                let title = words.settings.clone();
+                dialogs.open(HostedParamDialog::new(ui.ctx(), FORMATS, DialogFields::new(), move |fields| {
+                    ParamDialog::new(FORMATS, title.clone(), rows.clone()).values(Bind::bound(fields))
+                }));
+            }
             AppCommand::DeletePreset => {
                 let name = selected.first().and_then(|item| item.preset.clone()).filter(|name| self.store.get().is_own(name));
                 if let Some(name) = name {
@@ -338,9 +360,14 @@ impl App {
                 }
             }
         }
-        if let Some((DialogResult::Ok(result), _)) = dialogs.take_keyed::<HostedParamDialog>() {
-            let name = result.fields.text("name").unwrap_or_default().trim().to_owned();
-            self.save_preset(name);
+        if let Some((DialogResult::Ok(result), key)) = dialogs.take_keyed::<HostedParamDialog>() {
+            if key.as_deref() == Some(FORMATS) {
+                let extra = OutputFormat::ALL.into_iter().filter(|format| result.fields.bool(&format_key(*format)) == Some(true)).collect();
+                self.offer(extra);
+            } else {
+                let name = result.fields.text("name").unwrap_or_default().trim().to_owned();
+                self.save_preset(name);
+            }
         }
         if let Some(result) = dialogs.take::<StandardPrompt>() {
             let proceed = result.ok().is_some_and(|answer| answer.choice == PromptChoice::Proceed);
@@ -350,6 +377,16 @@ impl App {
                 None => self.quit = proceed,
             }
         }
+    }
+
+    /// The formats on offer besides the common ones.
+    pub fn extra_formats(&self) -> Vec<OutputFormat> {
+        self.store.get().formats.extra.clone()
+    }
+
+    /// Offers these formats besides the common ones.
+    pub fn offer(&mut self, extra: Vec<OutputFormat>) {
+        self.store.update(|prefs| prefs.formats.extra = extra);
     }
 
     /// Keeps the first selected item's settings as the preset `name`.
@@ -400,6 +437,11 @@ fn paths(request: Intake) -> Vec<PathBuf> {
         Intake::Dropped { files } => files.into_iter().filter_map(|file| file.path).collect(),
         _ => Vec::new(),
     }
+}
+
+/// The name of a format's check box in the settings.
+fn format_key(format: OutputFormat) -> String {
+    format!("format.{format:?}")
 }
 
 /// A command's name as the title of the panel it opens.
@@ -506,8 +548,8 @@ fn title_bar(ui: &mut Ui, app: &mut App) {
 /// What new files get, and the button that adds them.
 fn options_bar(ui: &mut Ui, app: &mut App) {
     let words = Env::of(ui).words::<AppWords>();
-    let entries = app.preset_entries(&words);
     let mut preset = app.store.get().preset().name;
+    let entries = app.preset_entries(&words, &preset);
     let folder = match &app.store.get().output.folder {
         Folder::BesideSource => words.beside.as_str().to_owned(),
         Folder::At(folder) => text::file_name(folder),

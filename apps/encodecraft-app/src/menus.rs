@@ -61,15 +61,18 @@ fn build(ui: &Ui, host: &Host, language: &str, follow: Option<&SuiteFollow>, sta
     let env = Env::of(ui);
     let words = env.words::<AppWords>();
     let t = |english: &str| I18N.t(host.lang(), english).to_string();
-    let item = |command: AppCommand| {
+    let entry = |command: AppCommand| {
         let command = CommandRef::from(command);
         let shown = resolve(ui.ctx(), command.clone());
         let mut item = Item::new(command.clone(), shown.label.to_string());
         if let Some(chord) = shown.chord {
             item = item.shortcut(chord);
         }
-        Node::Item(item.enabled(states.get(&command).is_none_or(|state| state.is_enabled())))
+        item.enabled(states.get(&command).is_none_or(|state| state.is_enabled()))
     };
+    let item = |command| Node::Item(entry(command));
+    // macOS shows it in the app's own menu.
+    let settings = Node::Item(entry(AppCommand::Settings).role(ItemRole::Settings));
     let file = Menu::new(
         t("File"),
         vec![
@@ -80,6 +83,8 @@ fn build(ui: &Ui, host: &Host, language: &str, follow: Option<&SuiteFollow>, sta
             Node::Separator,
             item(AppCommand::SavePreset),
             item(AppCommand::DeletePreset),
+            Node::Separator,
+            settings,
         ],
     )
     .role(MenuRole::File);

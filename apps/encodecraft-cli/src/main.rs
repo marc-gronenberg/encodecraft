@@ -1,7 +1,10 @@
 //! EncodeCraft on the command line: `encodecraft probe` and `encodecraft convert`.
 
 use clap::{Parser, Subcommand, ValueEnum};
-use encodecraft_core::{Channels, Control, Error, FrameRate, Job, OutputFormat, ProResProfile, Settings, Speed, VideoRate, convert, probe};
+use encodecraft_core::{
+    Channels, Container, Control, DnxProfile, Error, FrameRate, HapProfile, Job, OutputFormat, ProResProfile, Settings, Speed, VideoRate, convert,
+    probe,
+};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,8 +29,13 @@ enum Command {
 #[derive(clap::Args)]
 struct ConvertArgs {
     input: PathBuf,
-    #[arg(short, long, value_enum)]
-    format: Format,
+    /// What to write: h264, hevc, prores, av1, vp9, dnxhr, apv, hap, motion-jpeg, mp3, m4a, wav, flac, opus,
+    /// vorbis, alac, aiff, ac3 or eac3
+    #[arg(short, long, value_parser = known::<OutputFormat>)]
+    format: OutputFormat,
+    /// The file type of a movie, where the format has a choice: mp4, mov, mkv or webm
+    #[arg(long, value_parser = known::<Container>)]
+    container: Option<Container>,
     /// Where to write; by default beside the source, with the format's extension
     #[arg(short, long)]
     output: Option<PathBuf>,
@@ -40,31 +48,35 @@ struct ConvertArgs {
     /// Frames per second, such as 25 or 30000/1001
     #[arg(long, value_parser = rate)]
     fps: Option<FrameRate>,
-    /// H.264 quality, 0 to 51; lower looks better and is larger
+    /// Picture quality, 0 to 51; lower looks better and is larger
     #[arg(long, default_value_t = 20.0, conflicts_with = "video_kbps")]
     quality: f32,
-    /// H.264 average bit rate, instead of a quality
+    /// Average bit rate of the picture, instead of a quality
     #[arg(long)]
     video_kbps: Option<u32>,
     #[arg(long, value_enum, default_value = "balanced")]
     speed: SpeedArg,
     #[arg(long, value_enum, default_value = "hq")]
     prores: ProResArg,
-    /// AAC and MP3 bit rate
+    /// lb, sq, hq or hqx
+    #[arg(long, default_value = "hq", value_parser = known::<DnxProfile>)]
+    dnxhr: DnxProfile,
+    /// hap or hap-q
+    #[arg(long, default_value = "hap", value_parser = known::<HapProfile>)]
+    hap: HapProfile,
+    /// Use the built-in encoder even where the machine has one of its own
+    #[arg(long)]
+    software: bool,
+    /// Bit rate of compressed sound
     #[arg(long, default_value_t = 192)]
     audio_kbps: u32,
     #[arg(long, value_enum, default_value = "source")]
     channels: ChannelsArg,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    H264,
-    Prores,
-    Mp3,
-    M4a,
-    Wav,
-    Flac,
+/// Takes the names the settings files use, such as `h264`, `prores` and `dnxhr`.
+fn known<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
+    serde_json::from_value(s.into()).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -102,15 +114,8 @@ fn rate(s: &str) -> Result<FrameRate, String> {
 
 impl ConvertArgs {
     fn job(self) -> Job {
-        let format = match self.format {
-            Format::H264 => OutputFormat::H264,
-            Format::Prores => OutputFormat::ProRes,
-            Format::Mp3 => OutputFormat::Mp3,
-            Format::M4a => OutputFormat::M4a,
-            Format::Wav => OutputFormat::Wav,
-            Format::Flac => OutputFormat::Flac,
-        };
-        let mut settings = Settings::new(format);
+        let mut settings = Settings::new(self.format);
+        settings.container = self.container;
         settings.max_size = self.max_size;
         settings.frame_rate = self.fps;
         settings.video_rate = self.video_kbps.map_or(VideoRate::Quality(self.quality), VideoRate::Average);
@@ -125,13 +130,16 @@ impl ConvertArgs {
             ProResArg::Standard => ProResProfile::Standard,
             ProResArg::Hq => ProResProfile::Hq,
         };
+        settings.dnxhr = self.dnxhr;
+        settings.hap = self.hap;
+        settings.hardware = !self.software;
         settings.audio_kbps = self.audio_kbps;
         settings.channels = match self.channels {
             ChannelsArg::Source => Channels::Source,
             ChannelsArg::Stereo => Channels::Stereo,
             ChannelsArg::Mono => Channels::Mono,
         };
-        let output = self.output.unwrap_or_else(|| self.input.with_extension(format.extension()));
+        let output = self.output.unwrap_or_else(|| self.input.with_extension(settings.extension()));
         Job { input: self.input, output, settings, overwrite: self.overwrite }
     }
 }

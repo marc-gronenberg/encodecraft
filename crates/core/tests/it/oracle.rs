@@ -2,7 +2,7 @@
 //! only here; without it on the machine these tests say so and pass.
 
 use crate::{job, run};
-use encodecraft_core::{Control, Error, OutputFormat, convert};
+use encodecraft_core::{Control, DnxProfile, Error, HapProfile, Job, OutputFormat, Settings, VideoRate, convert};
 use std::path::Path;
 use std::process::Command;
 
@@ -78,28 +78,83 @@ fn late_and_delayed_sound_stays_with_its_picture() {
     }
 }
 
+/// The formats this version of ffmpeg may not know; the crate's own decoder judges those.
+const UNKNOWN_TO_FFMPEG: [OutputFormat; 1] = [OutputFormat::Apv];
+
 #[test]
 fn outputs_decode_without_a_complaint() {
     let dir = tempfile::tempdir().unwrap();
     let source = crate::movie(dir.path());
-    for format in OutputFormat::ALL {
-        let job = job(&source, &format!("strict-out.{}", format.extension()), format);
-        run(&job);
-        let name = job.output.file_name().unwrap().to_str().unwrap();
-        let Some(text) = ffmpeg(dir.path(), &format!("-v error -err_detect explode -i {name} -f null -")) else { return };
-        assert_eq!(text, "", "{format:?}");
+    for format in OutputFormat::ALL.into_iter().filter(|f| !UNKNOWN_TO_FFMPEG.contains(f)) {
+        let containers = format.containers();
+        for container in containers.iter().copied().map(Some).chain(containers.is_empty().then_some(None)) {
+            let mut settings = Settings::new(format);
+            settings.container = container;
+            let job = Job { settings: settings.clone(), ..job(&source, &format!("strict-out.{}", settings.extension()), format) };
+            run(&job);
+            let name = job.output.file_name().unwrap().to_str().unwrap();
+            let Some(text) = ffmpeg(dir.path(), &format!("-v error -err_detect explode -i {name} -f null -")) else { return };
+            assert_eq!(text, "", "{format:?} in {container:?}");
+            std::fs::remove_file(&job.output).unwrap();
+        }
     }
 }
 
 #[test]
-fn hdr_is_refused_where_it_would_look_wrong() {
+fn every_video_format_looks_like_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    // Saturated moving bars show swapped, shifted and wrongly scaled colours.
+    let tags = "-vf scale=out_color_matrix=bt709 -color_primaries bt709 -color_trc bt709 -colorspace bt709";
+    if ffmpeg(at, &format!("{PICTURE} {tags} -c:v libx264 -qp 1 -pix_fmt yuv420p source.mp4")).is_none() {
+        return;
+    }
+    let mut kinds: Vec<Settings> = OutputFormat::ALL.into_iter().filter(|f| f.has_video()).map(Settings::new).collect();
+    kinds.push(Settings { dnxhr: DnxProfile::Hqx, ..Settings::new(OutputFormat::DnxHr) });
+    kinds.push(Settings { video_rate: VideoRate::Quality(2.0), ..Settings::new(OutputFormat::MotionJpeg) });
+    kinds.push(Settings { hap: HapProfile::HapQ, ..Settings::new(OutputFormat::Hap) });
+    for settings in kinds {
+        let name = format!("{:?}.{}", settings.format, settings.extension());
+        run(&Job { settings: settings.clone(), overwrite: true, ..job(&at.join("source.mp4"), &name, settings.format) });
+        let judged = if UNKNOWN_TO_FFMPEG.contains(&settings.format) {
+            run(&job(&at.join(&name), "decoded.mov", OutputFormat::ProRes));
+            "decoded.mov"
+        } else {
+            &name
+        };
+        // JPEG pictures always have the matrix of BT.601.
+        let matrix = if settings.format == OutputFormat::MotionJpeg { "bt601" } else { "bt709" };
+        let same = |matrix| format!("settb=1/30,setpts=N,scale=in_color_matrix={matrix}:out_color_matrix=bt709:out_range=tv,format=yuv420p");
+        let (out, original) = (same(matrix), same("bt709"));
+        let text = ffmpeg(at, &format!("-i {judged} -i source.mp4 -lavfi [0:v]{out}[a];[1:v]{original}[b];[a][b]psnr -f null -")).unwrap();
+        let db = number_after(&text, "average:");
+        println!("{:?} {:?} {:?}: {db} dB", settings.format, settings.dnxhr, settings.hap);
+        // Hap has two colours and two mixtures of them for every 4 by 4 pixels.
+        let least = match settings.format {
+            OutputFormat::Hap => 27.0,
+            OutputFormat::MotionJpeg => 33.0,
+            _ => 34.0,
+        };
+        assert!(db > least, "{settings:?}: {db} dB");
+    }
+}
+
+#[test]
+fn hdr_is_kept_or_refused() {
     let dir = tempfile::tempdir().unwrap();
     let tags = "-color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -x265-params colorprim=9:transfer=18:colormatrix=9";
     if ffmpeg(dir.path(), &format!("{PICTURE} -c:v libx265 -pix_fmt yuv420p10le {tags} -tag:v hvc1 hdr.mp4")).is_none() {
         return;
     }
     let source = dir.path().join("hdr.mp4");
-    assert!(matches!(convert(&job(&source, "flat.mp4", OutputFormat::H264), &Control::default()), Err(Error::HdrNeedsToneMapping)));
-    run(&job(&source, "kept.mov", OutputFormat::ProRes));
-    assert!(encodecraft_core::probe(&dir.path().join("kept.mov")).unwrap().video.unwrap().hdr);
+    for format in OutputFormat::ALL.into_iter().filter(|f| f.has_video()) {
+        let settings = Settings { dnxhr: DnxProfile::Hqx, ..Settings::new(format) };
+        let job = Job { settings: settings.clone(), ..job(&source, &format!("{format:?}.{}", settings.extension()), format) };
+        if settings.holds_hdr() {
+            run(&job);
+            assert!(encodecraft_core::probe(&job.output).unwrap().video.unwrap().hdr, "{format:?}");
+        } else {
+            assert!(matches!(convert(&job, &Control::default()), Err(Error::HdrNeedsToneMapping)), "{format:?}");
+        }
+    }
 }

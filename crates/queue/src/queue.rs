@@ -172,7 +172,7 @@ impl State {
     /// Makes the item wait again. One that is done keeps the file it wrote: its next output gets a name of its own.
     fn reopen(item: &mut Item, reserved: &HashSet<PathBuf>) {
         if matches!(item.status, Status::Done(_)) && item.output.exists() && !item.overwrite {
-            item.output = names::with_extension(&item.output, item.settings.format.extension(), taken(reserved));
+            item.output = names::with_extension(&item.output, item.settings.extension(), taken(reserved));
         }
         item.status = Status::Ready;
     }
@@ -215,7 +215,7 @@ impl Queue {
                 for source in files {
                     let mut reserved = state.reserved(None);
                     reserved.insert(source.clone());
-                    let output = folder.output_for(&source, preset.settings.format.extension(), taken(&reserved));
+                    let output = folder.output_for(&source, preset.settings.extension(), taken(&reserved));
                     state.add(Item {
                         id: ItemId(0),
                         info: state.items.iter().find(|item| item.source == source).and_then(|item| item.info.clone()),
@@ -231,7 +231,7 @@ impl Queue {
             Action::Duplicate(id) => {
                 let mut item = state.find(id)?.clone();
                 let reserved = state.reserved(None);
-                item.output = names::with_extension(&item.output, item.settings.format.extension(), taken(&reserved));
+                item.output = names::with_extension(&item.output, item.settings.extension(), taken(&reserved));
                 item.overwrite = false;
                 item.status = Status::Ready;
                 state.add(item);
@@ -261,7 +261,7 @@ impl Queue {
             Action::SetFolder { id, folder } => {
                 let reserved = state.reserved(Some(id));
                 let item = state.idle(id)?;
-                item.output = folder.output_for(&item.source, item.settings.format.extension(), taken(&reserved));
+                item.output = folder.output_for(&item.source, item.settings.extension(), taken(&reserved));
                 item.overwrite = false;
                 item.status = Status::Ready;
             }
@@ -301,7 +301,7 @@ impl State {
     fn set_settings(&mut self, id: ItemId, settings: Settings, preset: Option<String>) -> Result<(), Refused> {
         let reserved = self.reserved(Some(id));
         let item = self.idle(id)?;
-        let extension = settings.format.extension();
+        let extension = settings.extension();
         if item.output.extension().is_none_or(|now| now != extension) {
             item.output = names::with_extension(&item.output, extension, taken(&reserved));
             item.overwrite = false;

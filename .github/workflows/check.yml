@@ -1,0 +1,42 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  mac:
+    name: macOS
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+      # The outside judge of the engine's tests; nothing of it goes into the app.
+      - run: brew install ffmpeg
+      - run: rustup update stable && rustup default stable
+      - name: Hardware encoder
+        run: cargo test --locked -p encodecraft-platform -- --nocapture
+      - name: Engine
+        run: cargo test --locked -p encodecraft-core -- --nocapture
+      - name: Everything else
+        run: cargo test --locked --workspace --exclude encodecraft-platform --exclude encodecraft-core

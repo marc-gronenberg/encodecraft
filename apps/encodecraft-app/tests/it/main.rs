@@ -7,6 +7,7 @@ use craft::ui::runtime::env::WordSet;
 use craft::ui::testing::snapshot::Renderer;
 use craft::ui::testing::{Fixture, app_fixture};
 use encodecraft_app::{App, AppCommand, I18N, Services};
+use encodecraft_core::OutputFormat;
 use encodecraft_queue::Status;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -85,7 +86,7 @@ fn read(app: &App) -> bool {
 /// Every word the window can show has a German row; those that read the same in German are named here.
 #[test]
 fn german_has_every_word() {
-    const SAME: &[&str] = &["Format", "Stereo", "Mono", "Name", "H.264, 4K", "H.264, Full HD", "ProRes 422 Proxy"];
+    const SAME: &[&str] = &["Format", "Stereo", "Mono", "Name", "H.264, 4K", "H.264, Full HD", "ProRes 422 Proxy", "H.265, 4K"];
     let german = I18N.from_code("de").expect("German is offered");
     let mut english: Vec<String> = encodecraft_app::word_lists().into_iter().flatten().map(|word| word.english.to_owned()).collect();
     // Counts are plural rows, which `check_all` below reads; the app has its own text for the empty queue.
@@ -147,6 +148,27 @@ fn an_own_preset_is_kept_and_offered() {
 }
 
 #[test]
+fn a_format_is_offered_once_it_is_switched_on() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().add(vec![tone(folder.path(), "tone.wav")]);
+    fixture.settle();
+    app.borrow_mut().fire(AppCommand::Settings);
+    fixture.settle();
+    assert!(texts(&fixture).contains("More video formats") && texts(&fixture).contains("Motion JPEG"), "{}", texts(&fixture));
+    click(&mut fixture, "Opus");
+    fixture.key(egui::Key::Enter, egui::Modifiers::NONE).settle();
+    assert!(!craft::ui::testing::snapshot::modal_open(fixture.ctx()), "{}", texts(&fixture));
+    assert_eq!(app.borrow().extra_formats(), [OutputFormat::Opus]);
+
+    app.borrow_mut().choose_preset("Opus, small file");
+    app.borrow_mut().offer(Vec::new());
+    fixture.settle();
+    // Switched off again, the format stays with the file that has it.
+    assert!(texts(&fixture).contains("Opus, small file"), "{}", texts(&fixture));
+}
+
+#[test]
 fn the_language_changes_at_once() {
     let (app, mut fixture) = open("en");
     assert!(texts(&fixture).contains("Settings"));
@@ -183,6 +205,12 @@ fn pictures() {
         }
         app.borrow_mut().select(0);
         shoot(&mut fixture, "queue");
+        app.borrow_mut().choose_preset("H.265, like the source");
+        shoot(&mut fixture, "hevc");
+        app.borrow_mut().fire(AppCommand::Settings);
+        shoot(&mut fixture, "settings");
+        fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
+        app.borrow_mut().choose_preset("H.264, Full HD");
         app.borrow_mut().fire(AppCommand::Start);
         wait(
             &app,

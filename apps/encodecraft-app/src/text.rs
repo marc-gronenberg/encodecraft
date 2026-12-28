@@ -11,13 +11,26 @@ pub fn file_name(path: &Path) -> String {
 
 pub fn format_name(format: OutputFormat) -> &'static str {
     match format {
-        OutputFormat::H264 => "H.264 (MP4)",
-        OutputFormat::ProRes => "ProRes (MOV)",
+        OutputFormat::H264 => "H.264",
+        OutputFormat::Hevc => "H.265 (HEVC)",
+        OutputFormat::ProRes => "ProRes",
+        OutputFormat::Av1 => "AV1",
+        OutputFormat::Vp9 => "VP9",
+        OutputFormat::DnxHr => "DNxHR",
+        OutputFormat::Apv => "APV",
+        OutputFormat::Hap => "Hap",
+        OutputFormat::MotionJpeg => "Motion JPEG",
         OutputFormat::Mp3 => "MP3",
         OutputFormat::M4a => "AAC (M4A)",
         OutputFormat::Wav => "WAV",
         OutputFormat::Flac => "FLAC",
-        other => other.extension(),
+        OutputFormat::Opus => "Opus",
+        OutputFormat::Vorbis => "Vorbis (OGG)",
+        OutputFormat::Alac => "ALAC (M4A)",
+        OutputFormat::Aiff => "AIFF",
+        OutputFormat::Ac3 => "AC-3",
+        OutputFormat::Eac3 => "E-AC-3",
+        _ => "?",
     }
 }
 

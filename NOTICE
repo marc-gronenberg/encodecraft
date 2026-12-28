@@ -1,0 +1,8 @@
+EncodeCraft
+Copyright (c) 2026 The EncodeCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option (LICENSE-MIT, LICENSE-APACHE).
+
+Third-party material
+
+crates/platform/src/videotoolbox.rs is adapted from FilmCraft (https://github.com/storytold/filmcraft),
+Copyright (c) 2026 ArtCraft Team and the FilmCraft contributors, MIT OR Apache-2.0.

@@ -67,7 +67,7 @@
 	The file has no picture.	Die Datei hat kein Bild.
 	The file has no sound.	Die Datei hat keinen Ton.
 	Not supported: {detail}	Nicht unterstützt: {detail}
-	HDR video can only be converted to ProRes for now.	HDR-Video lässt sich vorerst nur in ProRes umwandeln.
+	This format cannot hold HDR video. H.265, AV1, ProRes, APV and DNxHR HQX can.	Dieses Format kann kein HDR-Video speichern. Das können H.265, AV1, ProRes, APV und DNxHR HQX.
 	The file is damaged: {detail}	Die Datei ist beschädigt: {detail}
 	A setting does not fit: {detail}	Eine Einstellung passt nicht: {detail}
 	Converting failed: {detail}	Umwandeln fehlgeschlagen: {detail}
@@ -146,3 +146,22 @@
 	Window	Fenster
 	Help	Hilfe
 	The source has no picture. Choose a sound format such as MP3.	Die Quelle hat kein Bild. Wähle ein Tonformat, zum Beispiel MP3.
+	File type	Dateityp
+	Use the Mac’s hardware encoder	Hardware-Encoder des Mac verwenden
+	More video formats	Weitere Videoformate
+	More sound formats	Weitere Tonformate
+	Settings…	Einstellungen…
+	H.265, like the source	H.265, wie die Quelle
+	H.265, 4K	H.265, 4K
+	AV1, like the source	AV1, wie die Quelle
+	VP9, for the web	VP9, für das Web
+	DNxHR HQ, for editing	DNxHR HQ, für den Schnitt
+	APV, for editing	APV, für den Schnitt
+	Hap, for live shows	Hap, für Live-Shows
+	Motion JPEG, high quality	Motion JPEG, hohe Qualität
+	Opus, small file	Opus, kleine Datei
+	Vorbis, high quality	Vorbis, hohe Qualität
+	ALAC, lossless	ALAC, verlustfrei
+	AIFF, uncompressed	AIFF, unkomprimiert
+	AC-3, for home cinema	AC-3, für das Heimkino
+	E-AC-3, for home cinema	E-AC-3, für das Heimkino

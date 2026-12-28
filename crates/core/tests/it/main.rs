@@ -58,7 +58,7 @@ fn every_format_keeps_length_and_sync() {
     let dir = tempfile::tempdir().unwrap();
     let source = movie(dir.path());
     for format in OutputFormat::ALL {
-        let job = job(&source, &format!("out.{}", if format == OutputFormat::ProRes { "copy.mov" } else { format.extension() }), format);
+        let job = job(&source, &format!("{format:?}.{}", Settings::new(format).extension()), format);
         let control = Control::default();
         let report = convert(&job, &control).unwrap();
         assert_eq!(control.progress(), 1.0);
@@ -71,6 +71,28 @@ fn every_format_keeps_length_and_sync() {
         let late = if format == OutputFormat::Mp3 { 0.03 } else { 0.0 };
         assert!((beep(&job.output) - 1.0 - late).abs() < 0.03, "{format:?}: {}", beep(&job.output));
     }
+}
+
+#[test]
+fn every_file_type_holds_its_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    for format in OutputFormat::ALL {
+        for container in format.containers().iter().skip(1) {
+            let mut settings = Settings::new(format);
+            settings.container = Some(*container);
+            assert_eq!(settings.extension(), container.extension());
+            let job = Job { settings, ..job(&source, &format!("{format:?}.{}", container.extension()), format) };
+            assert_eq!(run(&job).video_frames, 50);
+            let info = probe(&job.output).unwrap();
+            assert!((info.seconds - 2.0).abs() < 0.05 && info.video.is_some(), "{format:?} in {container:?}: {info:?}");
+            assert!((beep(&job.output) - 1.0).abs() < 0.03, "{format:?} in {container:?}: {}", beep(&job.output));
+        }
+    }
+    // A file type that cannot hold the format gives way to the usual one.
+    let mut settings = Settings::new(OutputFormat::Vp9);
+    settings.container = Some(encodecraft_core::Container::Mov);
+    assert_eq!(settings.extension(), "webm");
 }
 
 #[test]
@@ -146,4 +168,23 @@ fn settings_survive_a_preset_file() {
     let text = serde_json::to_string(&settings).unwrap();
     assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     assert!(serde_json::from_str::<Settings>(&text.replace("[30000,1001]", "[30000,0]")).is_err());
+    // A preset from before there was a choice of file types.
+    let old = text.replace("\"container\":null,", "").replace(",\"dnxhr\":\"hq\",\"hap\":\"hap\"", "");
+    assert!(old.len() < text.len() - 30, "{text}");
+    assert_eq!(serde_json::from_str::<Settings>(&old).unwrap(), settings);
+}
+
+#[test]
+fn every_offered_sound_rate_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    for format in OutputFormat::ALL.into_iter().filter(|f| f.has_audio_rate()) {
+        // A file can bring the highest rates along from another format.
+        for (kbps, channels) in [(64, Channels::Stereo), (320, Channels::Mono), (640, Channels::Stereo)] {
+            let settings = Settings { audio_kbps: kbps, channels, ..Settings::new(format) };
+            let job = Job { overwrite: true, settings, ..job(&source, &format!("rate-{format:?}"), format) };
+            let done = convert(&job, &Control::default());
+            assert!(done.is_ok(), "{format:?} at {kbps} kbit/s, {channels:?}: {done:?}");
+        }
+    }
 }

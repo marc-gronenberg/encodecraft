@@ -158,6 +158,28 @@ fn rgb_to_ycbcr(rgb: &[Raster], bits: u8, matrix: u8) -> Vec<Raster> {
     out.into_iter().map(|data| Raster { width: r.width, height: r.height, data }).collect()
 }
 
+/// Limited-range 4:2:2 pictures of 8 bits as full-range RGBA.
+pub(crate) fn rgba(p: &Planes, matrix: u8) -> Vec<u8> {
+    let (kr, kb) = luma_weights(matrix);
+    let kg = 1.0 - kr - kb;
+    let (width, half) = (p.width as usize, p.width.div_ceil(2) as usize);
+    let mut out = vec![255u8; width * p.height as usize * 4];
+    let [y, u, v] = &p.planes;
+    out.par_chunks_mut(width * 4).enumerate().for_each(|(row, out)| {
+        let (y, u, v) = (&y[row * width..][..width], &u[row * half..][..half], &v[row * half..][..half]);
+        for (x, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            // Chroma sits on the even columns; the odd ones are halfway to the next.
+            let (at, next) = (x / 2, (x.div_ceil(2)).min(half - 1));
+            let chroma = |c: &[u16]| (f32::from(c[at] + c[next]) / 2.0 - 128.0) * 255.0 / 224.0;
+            let (luma, cb, cr) = ((f32::from(y[x]) - 16.0) * 255.0 / 219.0, chroma(u), chroma(v));
+            let (r, b) = (luma + 2.0 * (1.0 - kr) * cr, luma + 2.0 * (1.0 - kb) * cb);
+            let store = |v: f32| (v + 0.5).clamp(0.0, 255.0) as u8;
+            pixel[..3].copy_from_slice(&[store(r), store((luma - kr * r - kb * b) / kg), store(b)]);
+        }
+    });
+    out
+}
+
 /// The size a picture gets: inside `max`, never larger than the source, both sides even.
 pub(crate) fn fitted(size: (u32, u32), max: Option<(u32, u32)>) -> (u32, u32) {
     let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));

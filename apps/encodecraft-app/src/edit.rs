@@ -8,11 +8,15 @@ pub fn carry(before: &Settings, after: &Settings, onto: &Settings) -> Settings {
     }
     Settings {
         format: pick(&before.format, &after.format, &onto.format),
+        container: pick(&before.container, &after.container, &onto.container),
         max_size: pick(&before.max_size, &after.max_size, &onto.max_size),
         frame_rate: pick(&before.frame_rate, &after.frame_rate, &onto.frame_rate),
         video_rate: pick(&before.video_rate, &after.video_rate, &onto.video_rate),
         speed: pick(&before.speed, &after.speed, &onto.speed),
+        hardware: pick(&before.hardware, &after.hardware, &onto.hardware),
         prores: pick(&before.prores, &after.prores, &onto.prores),
+        dnxhr: pick(&before.dnxhr, &after.dnxhr, &onto.dnxhr),
+        hap: pick(&before.hap, &after.hap, &onto.hap),
         audio_kbps: pick(&before.audio_kbps, &after.audio_kbps, &onto.audio_kbps),
         channels: pick(&before.channels, &after.channels, &onto.channels),
     }

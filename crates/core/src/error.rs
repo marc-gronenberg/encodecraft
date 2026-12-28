@@ -20,7 +20,7 @@ pub enum Error {
     NoAudio,
     #[error("not supported: {0}")]
     Unsupported(String),
-    #[error("HDR video cannot be converted to this format yet, because tone mapping is missing; ProRes keeps HDR")]
+    #[error("HDR video cannot be converted to this format yet, because tone mapping is missing; H.265, AV1, ProRes and APV keep HDR")]
     HdrNeedsToneMapping,
     #[error("the file is damaged: {0}")]
     Damaged(String),

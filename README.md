@@ -4,18 +4,23 @@ A batch media encoder in the style of the [ArtCraft](https://github.com/storytol
 suite's shared libraries. *EncodeCraft* is a working title.
 
 **Status:** the conversion engine, a command line, and the app window with its queue, presets and settings in English
-and German. Hardware encoding, the optional formats, downloads and watch folders are not built yet.
+and German. Downloads and watch folders are not built yet.
 
 ## What works
 
 | | |
 |---|---|
-| Reads | MP4, MOV, MKV, WebM with H.264, H.265, ProRes, VP8, VP9, AV1, DNxHR or Motion JPEG; common audio files |
-| Writes | H.264 + AAC (MP4), ProRes 422 + PCM (MOV), MP3, M4A, WAV, FLAC |
-| Adjusts | picture size, frame rate, quality or bit rate, speed, channels |
+| Reads | MP4, MOV, MKV, WebM with H.264, H.265, ProRes, VP8, VP9, AV1, DNxHR, APV, Hap or Motion JPEG; common audio files |
+| Writes | H.264 and H.265 (MP4, MOV, MKV), ProRes 422 (MOV), MP3, M4A, WAV, FLAC |
+| Writes, once switched on in the settings | AV1 (MP4, MKV, WebM), VP9 (WebM, MKV), DNxHR, APV, Hap, Motion JPEG (MOV), Opus, Vorbis, ALAC, AIFF, AC-3, E-AC-3 |
+| Adjusts | file type, picture size, frame rate, quality or bit rate, speed, channels |
 
-Not yet: HDR to H.264 (refused with a message, because tone mapping is missing), deinterlacing (converted as it is,
-with a warning), MPEG-2, AVI, MXF and MPEG-TS sources.
+On a Mac, H.264 and H.265 are made by its hardware encoder where that can do what is asked for: 8-bit BT.709 video,
+and constant quality only on Apple silicon. The built-in encoder does the rest, and everything on other systems.
+
+HDR video stays HDR in H.265, AV1, ProRes, APV and DNxHR HQX. The other formats refuse it with a message, because tone
+mapping is missing. Interlaced video is converted as it is, with a warning. MPEG-2, MPEG-4 Part 2, AVI, MXF and MPEG-TS
+can be neither read nor written yet.
 
 ## Try it
 
@@ -40,6 +45,7 @@ The output lands beside the source unless `--output` says otherwise. Existing fi
 ## Layout
 
 - `crates/core`: the engine. No user interface, no network.
+- `crates/platform`: the hardware encoder of a Mac. The only crate that calls the system directly.
 - `crates/queue`: the queue and the presets. It runs without a window.
 - `apps/encodecraft-cli`: the command line, `encodecraft`.
 - `apps/encodecraft-app`: the window, `encodecraft-app`. Its translations are in `locales/`, keyed by the English text.
@@ -61,4 +67,4 @@ contains nor calls FFmpeg.
 
 ## Licence
 
-MIT OR Apache-2.0, at your option.
+MIT OR Apache-2.0, at your option. `NOTICE` names the parts taken from other projects.

@@ -8,6 +8,9 @@ pub enum AppCommand {
     /// Asks for files and puts them in the queue.
     #[command(label = "Add Files…", icon = "plus", default = "Cmd+O")]
     AddFiles,
+    /// Asks which of the less common formats to offer.
+    #[command(label = "Settings…", default = "Cmd+,")]
+    Settings,
     /// Asks for the folder new outputs go to.
     #[command(label = "Choose Output Folder…")]
     ChooseFolder,

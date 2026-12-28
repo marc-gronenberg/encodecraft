@@ -21,6 +21,10 @@ craft::ui::words! {
         sound: "encodecraft.sound" = "Sound";
         output: "encodecraft.output" = "Output";
         format: "encodecraft.format" = "Format";
+        file_type: "encodecraft.fileType" = "File type";
+        hardware: "encodecraft.hardware" = "Use the Mac’s hardware encoder";
+        more_video: "encodecraft.moreVideo" = "More video formats";
+        more_sound: "encodecraft.moreSound" = "More sound formats";
         size: "encodecraft.size" = "Largest size";
         like_source: "encodecraft.likeSource" = "Like the source";
         frame_rate: "encodecraft.frameRate" = "Frame rate";
@@ -76,7 +80,7 @@ craft::ui::words! {
         no_video: "encodecraftError.noVideo" = "The file has no picture.";
         no_audio: "encodecraftError.noAudio" = "The file has no sound.";
         unsupported: template "encodecraftError.unsupported" = "Not supported: {detail}";
-        hdr: "encodecraftError.hdr" = "HDR video can only be converted to ProRes for now.";
+        hdr: "encodecraftError.hdr" = "This format cannot hold HDR video. H.265, AV1, ProRes, APV and DNxHR HQX can.";
         damaged: template "encodecraftError.damaged" = "The file is damaged: {detail}";
         setting: template "encodecraftError.setting" = "A setting does not fit: {detail}";
         encode: template "encodecraftError.encode" = "Converting failed: {detail}";
