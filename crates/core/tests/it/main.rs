@@ -1,0 +1,149 @@
+//! Whole conversions, on files the tests make themselves.
+#![allow(clippy::unwrap_used)]
+
+mod oracle;
+
+use craft_media::isobmff::{Brand, FourCc, Mp4Writer, PcmConfig, SampleEntry, TrackConfig, WriteSample, WriterOptions};
+use craft_video::prores;
+use encodecraft_core::{Channels, Control, Error, Job, OutputFormat, Settings, convert, probe};
+use std::path::{Path, PathBuf};
+
+const FPS: u32 = 25;
+const RATE: u32 = 48_000;
+
+/// A two-second ProRes movie: grey, with a white picture and a beep at the start of the second second.
+fn movie(folder: &Path) -> PathBuf {
+    let path = folder.join("source.mov");
+    let mut w = Mp4Writer::new(std::fs::File::create(&path).unwrap(), WriterOptions::new(Brand::Mov)).unwrap();
+    let video = w.add_track(TrackConfig::new(SampleEntry::prores(FourCc(*b"apch"), 128, 64), FPS)).unwrap();
+    let pcm = PcmConfig { bits: 16, float: false, big_endian: false, signed: true, channels: 2, sample_rate: RATE.into() };
+    let audio = w.add_track(TrackConfig::new(SampleEntry::pcm(pcm), RATE)).unwrap();
+    let mut encoder = prores::Encoder::new(prores::Profile::Hq, 128, 64);
+    let per_frame = RATE / FPS;
+    for n in 0..2 * FPS {
+        let mut f = prores::Frame::new(128, 64, prores::ChromaFormat::Yuv422, 10, false).unwrap();
+        f.y.fill(if n == FPS { 940 } else { 300 });
+        let sound: Vec<u8> = (0..per_frame)
+            .flat_map(|i| {
+                let v = if n == FPS { ((i as f32 * 0.13).sin() * 16_000.0) as i16 } else { 0 };
+                [v, v].into_iter().flat_map(i16::to_le_bytes)
+            })
+            .collect();
+        let picture = encoder.encode(&f).unwrap();
+        let sample = |data, duration| WriteSample { data, duration, composition_offset: 0, is_sync: true };
+        w.write_sample(video, sample(&picture, 1)).unwrap();
+        w.write_sample(audio, sample(&sound, 1)).unwrap();
+    }
+    w.finish().unwrap();
+    path
+}
+
+fn job(input: &Path, name: &str, format: OutputFormat) -> Job {
+    Job { input: input.into(), output: input.with_file_name(name), settings: Settings::new(format), overwrite: false }
+}
+
+fn run(job: &Job) -> encodecraft_core::Report {
+    convert(job, &Control::default()).unwrap()
+}
+
+/// Seconds at which the sound first gets loud.
+fn beep(path: &Path) -> f64 {
+    let (_, sound) = craft_audio::decode(&std::fs::read(path).unwrap(), None).unwrap();
+    let at = sound.channels[0].iter().position(|v| v.abs() > 0.1).unwrap();
+    at as f64 / f64::from(sound.sample_rate)
+}
+
+#[test]
+fn every_format_keeps_length_and_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    for format in OutputFormat::ALL {
+        let job = job(&source, &format!("out.{}", if format == OutputFormat::ProRes { "copy.mov" } else { format.extension() }), format);
+        let control = Control::default();
+        let report = convert(&job, &control).unwrap();
+        assert_eq!(control.progress(), 1.0);
+        assert!((report.seconds - 2.0).abs() < 0.01, "{format:?}: {report:?}");
+        assert_eq!(report.video_frames, if format.has_video() { 50 } else { 0 });
+        let info = probe(&job.output).unwrap();
+        assert_eq!(info.video.is_some(), format.has_video());
+        assert!((info.seconds - 2.0).abs() < 0.1, "{format:?}: {info:?}");
+        // MP3 players also hear the encoder's start, which the file has no field for.
+        let late = if format == OutputFormat::Mp3 { 0.03 } else { 0.0 };
+        assert!((beep(&job.output) - 1.0 - late).abs() < 0.03, "{format:?}: {}", beep(&job.output));
+    }
+}
+
+#[test]
+fn the_picture_is_scaled_and_retimed_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    let mut job = job(&source, "small.mp4", OutputFormat::H264);
+    job.settings.max_size = Some((64, 64));
+    job.settings.frame_rate = encodecraft_core::FrameRate::new(50, 1);
+    let report = run(&job);
+    assert_eq!((report.size, report.video_frames), (Some((64, 32)), 100));
+    let video = probe(&job.output).unwrap().video.unwrap();
+    assert_eq!((video.width, video.height, video.frame_rate.as_f64()), (64, 32, 50.0));
+}
+
+#[test]
+fn mono_is_one_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    let mut job = job(&source, "mono.flac", OutputFormat::Flac);
+    job.settings.channels = Channels::Mono;
+    run(&job);
+    assert_eq!(probe(&job.output).unwrap().audio.unwrap().channels, 1);
+}
+
+#[test]
+fn existing_files_are_safe() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    let before = std::fs::read(&source).unwrap();
+    let mut onto_itself = job(&source, "source.mov", OutputFormat::ProRes);
+    onto_itself.overwrite = true;
+    assert!(matches!(convert(&onto_itself, &Control::default()), Err(Error::OutputIsInput)));
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+
+    let mut job = job(&source, "taken.wav", OutputFormat::Wav);
+    std::fs::write(&job.output, "mine").unwrap();
+    assert!(matches!(convert(&job, &Control::default()), Err(Error::OutputExists(_))));
+    assert_eq!(std::fs::read(&job.output).unwrap(), b"mine");
+    job.overwrite = true;
+    run(&job);
+    assert!(probe(&job.output).is_ok());
+}
+
+#[test]
+fn failed_and_cancelled_jobs_leave_nothing_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    let stopped = Control::default();
+    stopped.cancel();
+    for format in [OutputFormat::H264, OutputFormat::Mp3] {
+        assert!(matches!(convert(&job(&source, "stopped", format), &stopped), Err(Error::Cancelled)));
+    }
+    let broken = dir.path().join("broken.mov");
+    let mut bytes = std::fs::read(&source).unwrap();
+    let middle = bytes.len() / 4;
+    bytes[middle..middle + 4000].fill(0xFF);
+    std::fs::write(&broken, bytes).unwrap();
+    assert!(convert(&job(&broken, "from-broken.mp4", OutputFormat::H264), &Control::default()).is_err());
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "not a movie at all").unwrap();
+    assert!(matches!(convert(&job(&text, "notes.mp3", OutputFormat::Mp3), &Control::default()), Err(Error::UnknownContainer)));
+
+    let mut left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, ["broken.mov", "notes.txt", "source.mov"]);
+}
+
+#[test]
+fn settings_survive_a_preset_file() {
+    let mut settings = Settings::new(OutputFormat::H264);
+    settings.frame_rate = encodecraft_core::FrameRate::new(30000, 1001);
+    let text = serde_json::to_string(&settings).unwrap();
+    assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    assert!(serde_json::from_str::<Settings>(&text.replace("[30000,1001]", "[30000,0]")).is_err());
+}

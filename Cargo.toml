@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+encodecraft-core = { path = "crates/core" }
+# Every craft-libs crate stays on one commit; move them together, in a change of its own.
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["isobmff", "matroska"] }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["threads", "h264", "hevc-decode", "prores", "vp8-decode", "vp9-decode", "av1-decode", "dnx", "mjpeg"] }
+craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["decode", "lossless-encode", "aac-encode", "mp3-encode"] }
+craft-audio-dsp = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+clap = { version = "4", features = ["derive"] }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+# The codecs are unusably slow without optimisation.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-flac]
+overflow-checks = false
+
+[profile.release.package.symphonia-bundle-flac]
+overflow-checks = false

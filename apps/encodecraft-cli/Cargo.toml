@@ -1,0 +1,20 @@
+[package]
+name = "encodecraft-cli"
+description = "EncodeCraft on the command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "encodecraft"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { workspace = true }
+encodecraft-core = { workspace = true }
+serde_json = { workspace = true }
