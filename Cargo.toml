@@ -11,15 +11,24 @@ publish = false
 
 [workspace.dependencies]
 encodecraft-core = { path = "crates/core" }
+encodecraft-queue = { path = "crates/queue" }
 # Every craft-libs crate stays on one commit; move them together, in a change of its own.
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["isobmff", "matroska"] }
 craft-video = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["threads", "h264", "hevc-decode", "prores", "vp8-decode", "vp9-decode", "av1-decode", "dnx", "mjpeg"] }
 craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["decode", "lossless-encode", "aac-encode", "mp3-encode"] }
 craft-audio-dsp = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+craft = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+craft-i18n-build = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+# The egui release the craft libraries are built on, from the fork patched in below.
+egui = { version = "0.37", default-features = false }
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+log = "0.4"
+raw-window-handle = "0.6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+web-time = "1.1"
 tempfile = "3"
 thiserror = "2"
 
@@ -40,3 +49,24 @@ overflow-checks = false
 
 [profile.release.package.symphonia-bundle-flac]
 overflow-checks = false
+
+# The egui and winit builds craft-libs requires (`craft::egui_fork`); they move together with its commit.
+[patch.crates-io]
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+# Crates craft-libs carries changes to.
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+skrifa = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+simplecss = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }
+usvg = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd" }

@@ -1,0 +1,41 @@
+[package]
+name = "encodecraft-app"
+description = "EncodeCraft's window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "encodecraft_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "encodecraft-app"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+craft = { workspace = true, features = ["ui", "ui-app", "theme-store", "timeline", "dialogs", "settings", "menu", "platform"] }
+egui = { workspace = true }
+encodecraft-core = { workspace = true }
+encodecraft-queue = { workspace = true }
+log = { workspace = true }
+raw-window-handle = { workspace = true }
+serde = { workspace = true }
+web-time = { workspace = true }
+
+[build-dependencies]
+craft-i18n-build = { workspace = true }
+
+[dev-dependencies]
+craft = { workspace = true, features = ["ui-testing", "ui-snapshot", "suite"] }
+image = { workspace = true }
+tempfile = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

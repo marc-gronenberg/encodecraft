@@ -1,0 +1,148 @@
+# German
+@id	language.name	Deutsch
+@plural	{n} file selected|{n} files selected	{n} Datei ausgewählt|{n} Dateien ausgewählt
+@plural	{n} file waiting|{n} files waiting	{n} Datei wartet|{n} Dateien warten
+@plural	{n} file failed|{n} files failed	{n} Datei fehlgeschlagen|{n} Dateien fehlgeschlagen
+@plural	{n} s|{n} s	{n} s|{n} s
+	Queue	Warteschlange
+	Settings	Einstellungen
+	Add files, or drop them on this window.	Füge Dateien hinzu oder ziehe sie in dieses Fenster.
+	Add to the queue	Zur Warteschlange hinzufügen
+	Select a file in the queue to change its settings.	Wähle eine Datei in der Warteschlange aus, um ihre Einstellungen zu ändern.
+	Converting {name}	{name} wird umgewandelt
+	The queue is finished.	Die Warteschlange ist fertig.
+	New files	Neue Dateien
+	Custom	Eigene Einstellungen
+	Preset	Vorgabe
+	My presets	Meine Vorgaben
+	Source	Quelle
+	Reading the file…	Datei wird gelesen…
+	Picture	Bild
+	Sound	Ton
+	Output	Ausgabe
+	Format	Format
+	Largest size	Maximale Größe
+	Like the source	Wie die Quelle
+	Frame rate	Bildrate
+	{n} fps	{n} B/s
+	Controlled by	Steuerung
+	Quality	Qualität
+	Bit rate	Datenrate
+	0 is the best, 51 the smallest file.	0 ist die beste Qualität, 51 die kleinste Datei.
+	Speed	Tempo
+	Fast	Schnell
+	Balanced	Ausgewogen
+	Best compression	Beste Komprimierung
+	Profile	Profil
+	Channels	Kanäle
+	Stereo	Stereo
+	Mono	Mono
+	{n} channels	{n} Kanäle
+	No sound	Kein Ton
+	File	Datei
+	Folder	Ordner
+	Beside the source	Neben der Quelle
+	The settings cannot change while the file is converted.	Während die Datei umgewandelt wird, lassen sich die Einstellungen nicht ändern.
+	The source is interlaced. Its lines were kept as they are.	Die Quelle hat Halbbilder. Sie wurden unverändert übernommen.
+	The source has transparency, which this format cannot hold.	Die Quelle hat Transparenz, die dieses Format nicht speichern kann.
+	Another file in the queue already uses this path.	Eine andere Datei in der Warteschlange verwendet diesen Pfad bereits.
+	Name	Name
+	This name belongs to a built-in preset. Choose another one.	Dieser Name gehört zu einer mitgelieferten Vorgabe. Wähle einen anderen.
+	Save Preset	Vorgabe sichern
+	Delete the preset “{name}”?	Vorgabe „{name}“ löschen?
+	Delete	Löschen
+	A file is still being converted.	Eine Datei wird noch umgewandelt.
+	If you quit now, the unfinished file is discarded.	Wenn du jetzt beendest, wird die unfertige Datei verworfen.
+	Quit	Beenden
+	Keep Converting	Weiter umwandeln
+	The settings could not be saved: {error}	Die Einstellungen konnten nicht gesichert werden: {error}
+	Some settings could not be read and are back at their defaults.	Einige Einstellungen waren nicht lesbar und stehen wieder auf ihren Standardwerten.
+	Video and sound	Video und Ton
+	Language	Sprache
+	View	Darstellung
+	“{name}” cannot be opened: {reason}	„{name}“ kann nicht geöffnet werden: {reason}
+	“{name}” already exists.	„{name}“ ist schon vorhanden.
+	The output would overwrite its own source.	Die Ausgabe würde ihre eigene Quelle überschreiben.
+	This file type is not recognised.	Dieser Dateityp wird nicht erkannt.
+	The file has no picture.	Die Datei hat kein Bild.
+	The file has no sound.	Die Datei hat keinen Ton.
+	Not supported: {detail}	Nicht unterstützt: {detail}
+	HDR video can only be converted to ProRes for now.	HDR-Video lässt sich vorerst nur in ProRes umwandeln.
+	The file is damaged: {detail}	Die Datei ist beschädigt: {detail}
+	A setting does not fit: {detail}	Eine Einstellung passt nicht: {detail}
+	Converting failed: {detail}	Umwandeln fehlgeschlagen: {detail}
+	Reading or writing failed: {detail}	Lesen oder Schreiben fehlgeschlagen: {detail}
+	Add Files…	Dateien hinzufügen…
+	Choose Output Folder…	Ausgabeordner wählen…
+	Save Beside the Source	Neben der Quelle sichern
+	Start Queue	Warteschlange starten
+	Stop Queue	Warteschlange stoppen
+	Add Another Output	Weitere Ausgabe hinzufügen
+	Show Output	Ausgabe anzeigen
+	Clear Finished	Fertige entfernen
+	Save Preset…	Vorgabe sichern…
+	Delete Preset…	Vorgabe löschen…
+	H.264, like the source	H.264, wie die Quelle
+	H.264, 4K	H.264, 4K
+	H.264, Full HD	H.264, Full HD
+	H.264, small file	H.264, kleine Datei
+	ProRes 422 HQ, for editing	ProRes 422 HQ, für den Schnitt
+	ProRes 422 Proxy	ProRes 422 Proxy
+	MP3, high quality	MP3, hohe Qualität
+	MP3, speech	MP3, Sprache
+	AAC, high quality	AAC, hohe Qualität
+	WAV, uncompressed	WAV, unkomprimiert
+	FLAC, lossless	FLAC, verlustfrei
+	Destinations	Ausgaben
+	Ready	Bereit
+	Encoding {n}%	{n} % umgewandelt
+	Done	Fertig
+	Failed: {e}	Fehlgeschlagen: {e}
+	{label} failed	{label} fehlgeschlagen
+	Cancelled	Abgebrochen
+	{time} left	noch {time}
+	Cancel	Abbrechen
+	Retry	Erneut versuchen
+	Remove	Entfernen
+	Stop	Stoppen
+	Up	Nach oben
+	Down	Nach unten
+	Show finished jobs	Fertige Aufträge anzeigen
+	No background jobs.	Keine Aufträge im Hintergrund.
+	Show in file manager	Im Dateimanager anzeigen
+	Dismiss	Schließen
+	Automatic	Automatisch
+	Appearance	Erscheinungsbild
+	Sync with System	Wie das System
+	Light	Hell
+	Dark	Dunkel
+	Light Theme	Helles Design
+	Dark Theme	Dunkles Design
+	Favorites	Favoriten
+	Built-in	Mitgeliefert
+	Installed	Installiert
+	{name} — Light	{name}, hell
+	{name} — Dark	{name}, dunkel
+	Import Theme…	Design importieren…
+	Next Mode	Nächster Modus
+	Appearance Settings…	Einstellungen für das Erscheinungsbild…
+	Browse…	Auswählen…
+	Open	Öffnen
+	Default	Standard
+	OK	OK
+	Close	Schließen
+	Replace	Ersetzen
+	“{name}” already exists. Replace it?	„{name}“ ist schon vorhanden. Ersetzen?
+	Minimize	Minimieren
+	Maximize	Maximieren
+	Restore	Wiederherstellen
+	Status	Status
+	About {app}	Über {app}
+	Hide {app}	{app} ausblenden
+	Hide Others	Andere ausblenden
+	Quit {app}	{app} beenden
+	Exit	Beenden
+	Edit	Bearbeiten
+	Window	Fenster
+	Help	Hilfe
+	The source has no picture. Choose a sound format such as MP3.	Die Quelle hat kein Bild. Wähle ein Tonformat, zum Beispiel MP3.

@@ -3,8 +3,8 @@
 A batch media encoder in the style of the [ArtCraft](https://github.com/storytold) suite, written in Rust on the
 suite's shared libraries. *EncodeCraft* is a working title.
 
-**Status:** the conversion engine and a command line. The app window, queue, presets, hardware encoding, downloads
-and watch folders are not built yet.
+**Status:** the conversion engine, a command line, and the app window with its queue, presets and settings in English
+and German. Hardware encoding, the optional formats, downloads and watch folders are not built yet.
 
 ## What works
 
@@ -19,6 +19,14 @@ with a warning), MPEG-2, AVI, MXF and MPEG-TS sources.
 
 ## Try it
 
+The window takes files by drag and drop, from its Add Files panel, or as arguments:
+
+```sh
+cargo run --release -p encodecraft-app
+```
+
+The command line:
+
 ```sh
 cargo build --release
 ./target/release/encodecraft probe clip.mov
@@ -32,7 +40,9 @@ The output lands beside the source unless `--output` says otherwise. Existing fi
 ## Layout
 
 - `crates/core`: the engine. No user interface, no network.
-- `apps/encodecraft-cli`: the command line.
+- `crates/queue`: the queue and the presets. It runs without a window.
+- `apps/encodecraft-cli`: the command line, `encodecraft`.
+- `apps/encodecraft-app`: the window, `encodecraft-app`. Its translations are in `locales/`, keyed by the English text.
 
 Every craft-libs crate is pinned to one commit in `Cargo.toml`. Move them together, in a change of its own.
 
@@ -42,6 +52,9 @@ Every craft-libs crate is pinned to one commit in `Cargo.toml`. Move them togeth
 cargo test --release
 cargo clippy --all-targets
 ```
+
+`cargo test -p encodecraft-app pictures -- --ignored` writes pictures of the window to the folder `ENCODECRAFT_SHOTS`,
+with the files of `ENCODECRAFT_SHOT_FILES` in the queue.
 
 Some tests use an installed `ffmpeg` as an outside judge and skip themselves without it. EncodeCraft itself neither
 contains nor calls FFmpeg.

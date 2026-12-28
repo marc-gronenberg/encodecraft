@@ -58,7 +58,6 @@ impl Control {
 /// Something the person should know about a file that did convert.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-#[non_exhaustive]
 pub enum Warning {
     /// The source is interlaced and was not deinterlaced.
     Interlaced,

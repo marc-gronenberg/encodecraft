@@ -1,0 +1,3 @@
+# The window's tests lay out whole screens, which needs more than a test thread's 2 MiB of stack.
+[env]
+RUST_MIN_STACK = "8388608"
