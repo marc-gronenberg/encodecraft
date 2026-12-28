@@ -56,6 +56,18 @@ pub fn error(env: &Env, error: &Error) -> String {
     }
 }
 
+pub fn download_error(env: &Env, error: &encodecraft_fetch::Error) -> String {
+    use encodecraft_fetch::Error as Fetch;
+    let words = env.words::<ErrorWords>();
+    match error {
+        Fetch::Nothing => words.page_empty.as_str().to_owned(),
+        Fetch::Live => words.page_live.as_str().to_owned(),
+        Fetch::NoTool => words.no_tool.as_str().to_owned(),
+        Fetch::NoLink => env.words::<AppWords>().no_link.as_str().to_owned(),
+        other => words.page.fill(&[("detail", &other.to_string())]),
+    }
+}
+
 pub fn warning(env: &Env, warning: Warning) -> String {
     let words = env.words::<AppWords>();
     match warning {

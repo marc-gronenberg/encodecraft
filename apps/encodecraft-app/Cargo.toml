@@ -20,8 +20,10 @@ workspace = true
 
 [dependencies]
 craft = { workspace = true, features = ["ui", "ui-app", "theme-store", "timeline", "dialogs", "settings", "menu", "platform"] }
+dirs = { workspace = true }
 egui = { workspace = true }
 encodecraft-core = { workspace = true }
+encodecraft-fetch = { workspace = true }
 encodecraft-queue = { workspace = true }
 log = { workspace = true }
 raw-window-handle = { workspace = true }

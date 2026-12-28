@@ -2,8 +2,9 @@
 #![allow(clippy::unwrap_used)]
 
 use encodecraft_core::{Error, OutputFormat, Settings};
-use encodecraft_queue::{Action, Folder, Item, ItemId, Preset, Queue, Refused, Status, built_in};
+use encodecraft_queue::{Action, Folder, Item, ItemId, Preset, Queue, Refused, Status, WATCH_OUTPUT, Watched, Watcher, built_in};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// `seconds` of quiet noise as a 48 kHz mono WAV.
@@ -167,4 +168,58 @@ fn built_in_presets_have_names_of_their_own() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), count);
+}
+
+#[test]
+fn a_watched_folder_converts_what_arrives_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let every = Duration::from_millis(250);
+    let watched = || vec![Watched { folder: dir.path().into(), preset: preset(OutputFormat::Flac) }];
+    std::fs::create_dir(dir.path().join(WATCH_OUTPUT)).unwrap();
+    std::fs::write(dir.path().join(WATCH_OUTPUT).join("old.flac"), b"from the last time").unwrap();
+    wav(dir.path(), "old.wav", 1);
+    std::fs::write(dir.path().join("notes.txt"), b"no media").unwrap();
+    std::fs::write(dir.path().join(".hidden.wav"), b"half").unwrap();
+
+    let queue = Arc::new(Queue::new(|| {}).unwrap());
+    let watcher = Watcher::new(Arc::clone(&queue), every).unwrap();
+    watcher.set(watched());
+    std::thread::sleep(3 * every);
+    assert!(queue.snapshot().items.is_empty());
+
+    // A file that still grows waits.
+    let growing = dir.path().join("growing.wav");
+    let whole = std::fs::read(wav(dir.path(), "new.wav", 1)).unwrap();
+    for end in (1..=20).map(|part| whole.len() * part / 20) {
+        std::fs::write(&growing, &whole[..end]).unwrap();
+        std::thread::sleep(every / 10);
+    }
+    let items = wait(&queue, |items| items.len() == 2 && items.iter().all(|item| matches!(item.status, Status::Done(_))));
+    for item in &items {
+        assert_eq!(item.output.parent(), Some(dir.path().join(WATCH_OUTPUT).as_path()));
+        assert!(item.output.exists());
+    }
+    std::thread::sleep(3 * every);
+    assert_eq!(queue.snapshot().items.len(), 2);
+
+    // Not watched any more, and then again: nothing is converted twice.
+    watcher.set(Vec::new());
+    wav(dir.path(), "late.wav", 1);
+    std::thread::sleep(3 * every);
+    assert_eq!(queue.snapshot().items.len(), 2);
+    watcher.set(watched());
+    let items = wait(&queue, |items| items.len() == 3);
+    assert!(items[2].source.ends_with("late.wav"));
+}
+
+#[test]
+fn a_waiting_item_can_be_held_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let queue = queue_of(&[wav(dir.path(), "a.wav", 1), wav(dir.path(), "b.wav", 1)], OutputFormat::Flac);
+    let first = queue.snapshot().items[0].id;
+    queue.apply(Action::Cancel(first)).unwrap();
+    queue.apply(Action::Start).unwrap();
+    let items = wait(&queue, |items| matches!(items[1].status, Status::Done(_)));
+    assert!(matches!(items[0].status, Status::Cancelled { .. }));
+    assert!(!items[0].output.exists());
 }

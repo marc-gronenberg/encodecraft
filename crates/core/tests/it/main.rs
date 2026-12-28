@@ -193,3 +193,26 @@ fn every_offered_sound_rate_works() {
         }
     }
 }
+
+#[test]
+fn picture_and_sound_of_two_files_are_joined() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = movie(dir.path());
+    // B pictures and AAC's start have to survive in MP4, Opus's in WebM.
+    for format in [OutputFormat::H264, OutputFormat::Vp9] {
+        let whole = job(&source, &format!("whole.{}", Settings::new(format).extension()), format);
+        run(&whole);
+        let joined = dir.path().join(format!("joined.{}", whole.settings.extension()));
+        encodecraft_core::join(&whole.output, &whole.output, &joined, &Control::default()).unwrap();
+        let (before, after) = (probe(&whole.output).unwrap(), probe(&joined).unwrap());
+        assert_eq!(before.video, after.video);
+        assert!((before.seconds - after.seconds).abs() < 0.03, "{before:?} {after:?}");
+        assert!((beep(&whole.output) - beep(&joined)).abs() < 0.001);
+        let sound = dir.path().join(format!("sound.{}", whole.settings.extension()));
+        encodecraft_core::sound_of(&whole.output, &sound, &Control::default()).unwrap();
+        assert!(probe(&sound).unwrap().video.is_none());
+        assert!((beep(&whole.output) - beep(&sound)).abs() < 0.001);
+        let again = encodecraft_core::join(&whole.output, &whole.output, &joined, &Control::default());
+        assert!(matches!(again, Err(Error::OutputExists(_))));
+    }
+}

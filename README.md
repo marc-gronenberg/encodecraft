@@ -3,8 +3,8 @@
 A batch media encoder in the style of the [ArtCraft](https://github.com/storytold) suite, written in Rust on the
 suite's shared libraries. *EncodeCraft* is a working title.
 
-**Status:** the conversion engine, a command line, and the app window with its queue, presets and settings in English
-and German. Downloads and watch folders are not built yet.
+**Status:** the conversion engine, a command line, and the app window with its queue, presets, downloads and watched
+folders in English and German. There is no installer yet.
 
 ## What works
 
@@ -21,6 +21,20 @@ and constant quality only on Apple silicon. The built-in encoder does the rest, 
 HDR video stays HDR in H.265, AV1, ProRes, APV and DNxHR HQX. The other formats refuse it with a message, because tone
 mapping is missing. Interlaced video is converted as it is, with a warning. MPEG-2, MPEG-4 Part 2, Hap, AVI, MXF and
 MPEG-TS are written but not read yet.
+
+## Downloads
+
+*Download from Link…* takes the link of a video, a sound or a list of them, and either keeps the files as they are or
+converts them with the preset for new files. Two separate programs do the fetching:
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), and [Deno](https://deno.com), which yt-dlp needs for some pages such as
+YouTube. EncodeCraft contains neither. It uses the copies on your computer, or, once you agree, gets the official ones
+from GitHub, checks them against their published checksums and keeps them in a folder of its own. Picture and sound
+that come apart are joined without coding them again. Download only what you are allowed to.
+
+## Watched folders
+
+*Add Watched Folder…* converts every media file that arrives in a folder with a preset, while the app runs. The results
+go to the folder `EncodeCraft` inside it. Folders within a watched one are left alone.
 
 ## Try it
 
@@ -46,7 +60,8 @@ The output lands beside the source unless `--output` says otherwise. Existing fi
 
 - `crates/core`: the engine. No user interface, no network.
 - `crates/platform`: the hardware encoder of a Mac. The only crate that calls the system directly.
-- `crates/queue`: the queue and the presets. It runs without a window.
+- `crates/queue`: the queue, the presets and the watched folders. It runs without a window.
+- `crates/fetch`: the downloads. It runs yt-dlp as a program of its own.
 - `apps/encodecraft-cli`: the command line, `encodecraft`.
 - `apps/encodecraft-app`: the window, `encodecraft-app`. Its translations are in `locales/`, keyed by the English text.
 
@@ -61,6 +76,9 @@ cargo clippy --all-targets
 
 `cargo test -p encodecraft-app pictures -- --ignored` writes pictures of the window to the folder `ENCODECRAFT_SHOTS`,
 with the files of `ENCODECRAFT_SHOT_FILES` in the queue.
+
+`cargo test -p encodecraft-fetch -- --ignored` gets the official yt-dlp and Deno and downloads the links in
+`ENCODECRAFT_LINKS`.
 
 Some tests use an installed `ffmpeg` as an outside judge and skip themselves without it. EncodeCraft itself neither
 contains nor calls FFmpeg.

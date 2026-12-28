@@ -13,6 +13,7 @@ publish = false
 encodecraft-core = { path = "crates/core" }
 encodecraft-queue = { path = "crates/queue" }
 encodecraft-platform = { path = "crates/platform" }
+encodecraft-fetch = { path = "crates/fetch" }
 # Every craft-libs crate stays on one commit; move them together, in a change of its own.
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["isobmff", "matroska", "ogg", "avi", "mxf", "mpegts"] }
 craft-video = { git = "https://github.com/storytold/craft-libs", rev = "20fd4642b0e15e0bec13282802b5d413b2cbfffd", features = ["threads", "h264", "hevc", "prores", "vp8-decode", "vp9", "av1", "dnx", "apv", "hap", "mjpeg", "mpeg2", "mpeg4"] }
@@ -26,6 +27,8 @@ clap = { version = "4", features = ["derive"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+dirs = "7"
+sha2 = "0.10"
 log = "0.4"
 raw-window-handle = "0.6"
 image = { version = "0.25", default-features = false, features = ["png"] }

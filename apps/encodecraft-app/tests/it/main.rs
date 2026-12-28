@@ -8,7 +8,8 @@ use craft::ui::testing::snapshot::Renderer;
 use craft::ui::testing::{Fixture, app_fixture};
 use encodecraft_app::{App, AppCommand, I18N, Services};
 use encodecraft_core::OutputFormat;
-use encodecraft_queue::Status;
+use encodecraft_fetch::Tools;
+use encodecraft_queue::{Status, WATCH_OUTPUT};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -21,7 +22,12 @@ const PATIENCE: Duration = Duration::from_secs(60);
 type Shown = Rc<RefCell<App>>;
 
 fn open(language: &str) -> (Shown, Fixture) {
-    let services = Services::at(Location::Memory).expect("the queue's threads start");
+    open_with(language, Path::new("/nowhere"))
+}
+
+/// The window with the programs for downloads in the folder `tools`.
+fn open_with(language: &str, tools: &Path) -> (Shown, Fixture) {
+    let services = Services::at(Location::Memory, Tools::only(tools.into())).expect("the queue's threads start");
     let app = Rc::new(RefCell::new(App::new(&egui::Context::default(), services, None)));
     app.borrow_mut().set_language(language);
     let mut fixture = app_fixture(Rc::clone(&app));
@@ -86,7 +92,7 @@ fn read(app: &App) -> bool {
 /// Every word the window can show has a German row; those that read the same in German are named here.
 #[test]
 fn german_has_every_word() {
-    const SAME: &[&str] = &["Format", "Stereo", "Mono", "Name", "H.264, 4K", "H.264, Full HD", "ProRes 422 Proxy", "H.265, 4K"];
+    const SAME: &[&str] = &["Format", "Link", "Stereo", "Mono", "Name", "H.264, 4K", "H.264, Full HD", "ProRes 422 Proxy", "H.265, 4K"];
     let german = I18N.from_code("de").expect("German is offered");
     let mut english: Vec<String> = encodecraft_app::word_lists().into_iter().flatten().map(|word| word.english.to_owned()).collect();
     // Counts are plural rows, which `check_all` below reads; the app has its own text for the empty queue.
@@ -168,6 +174,86 @@ fn a_format_is_offered_once_it_is_switched_on() {
     assert!(texts(&fixture).contains("Opus, small file"), "{}", texts(&fixture));
 }
 
+/// A stand-in for yt-dlp whose every page is the sound file beside it, and one for Deno.
+#[cfg(unix)]
+fn stand_ins(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    tone(folder, "tone.wav");
+    let script = r#"#!/bin/sh
+here=$(dirname "$0")
+case "$*" in
+  *--load-info-json*)
+    while [ $# -gt 0 ]; do
+      case "$1" in -P) to="$2";; esac
+      shift
+    done
+    cp "$here/tone.wav" "$to/whole.wav";;
+  *slow*) sleep 60;;
+  *) echo '{"title":"A song","formats":[{"format_id":"1","ext":"wav","vcodec":"none","acodec":"pcm"}]}';;
+esac
+"#;
+    for name in ["yt-dlp", "deno"] {
+        let path = folder.join(name);
+        std::fs::write(&path, script).expect("a writable folder");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("a file of ours");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_downloaded_and_converted() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    stand_ins(folder.path());
+    let (app, mut fixture) = open_with("en", folder.path());
+    let output = folder.path().join("out");
+    app.borrow_mut().save_to(output.clone());
+    app.borrow_mut().fire(AppCommand::Download);
+    fixture.settle();
+    assert!(texts(&fixture).contains("Downloads go to “out”."), "{}", texts(&fixture));
+    fixture.type_text("https://example.com/song").settle();
+    fixture.key(egui::Key::Enter, egui::Modifiers::NONE).settle();
+    wait(&app, &mut fixture, "the download is there", |_| output.join("A song.wav").metadata().is_ok_and(|file| file.len() > 44));
+    wait(&app, &mut fixture, "the list says so", |app| app.snapshot().items.is_empty());
+    fixture.settle();
+    assert!(texts(&fixture).contains("A song"), "{}", texts(&fixture));
+
+    app.borrow_mut().choose_new_preset("MP3, high quality");
+    app.borrow_mut().download("https://example.com/song", true, true);
+    wait(&app, &mut fixture, "the file is converted", |app| matches!(app.snapshot().items.first().map(|item| &item.status), Some(Status::Done(_))));
+    assert!(output.join("A song 2.mp3").exists());
+
+    app.borrow_mut().download("no link", false, false);
+    fixture.settle();
+    assert!(texts(&fixture).contains("This is not a link."), "{}", texts(&fixture));
+}
+
+#[test]
+fn downloads_ask_before_getting_their_programs() {
+    let (app, mut fixture) = open("de");
+    app.borrow_mut().fire(AppCommand::Download);
+    fixture.settle();
+    assert!(texts(&fixture).contains("zwei kostenlose Programme"), "{}", texts(&fixture));
+    fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
+    assert!(!craft::ui::testing::snapshot::modal_open(fixture.ctx()), "{}", texts(&fixture));
+}
+
+#[test]
+fn a_watched_folder_converts_until_it_is_let_go() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let (app, mut fixture) = open("en");
+    app.borrow_mut().choose_new_preset("FLAC, lossless");
+    app.borrow_mut().watch(folder.path().into());
+    tone(folder.path(), "tone.wav");
+    wait(&app, &mut fixture, "the file is converted", |_| folder.path().join(WATCH_OUTPUT).join("tone.flac").exists());
+    assert!(texts(&fixture).contains("1 folder watched"), "{}", texts(&fixture));
+    app.borrow_mut().fire(AppCommand::Watched);
+    fixture.settle();
+    assert!(texts(&fixture).contains("Watched Folders"), "{}", texts(&fixture));
+    fixture.key(egui::Key::Enter, egui::Modifiers::NONE).settle();
+    // Nothing was changed, so it is still watched.
+    assert!(texts(&fixture).contains("1 folder watched"), "{}", texts(&fixture));
+}
+
 #[test]
 fn the_language_changes_at_once() {
     let (app, mut fixture) = open("en");
@@ -179,6 +265,7 @@ fn the_language_changes_at_once() {
 }
 
 /// Writes pictures of the window to `ENCODECRAFT_SHOTS`, from the files in `ENCODECRAFT_SHOT_FILES`.
+#[cfg(unix)]
 #[test]
 #[ignore = "needs a graphics driver"]
 fn pictures() {
@@ -186,7 +273,9 @@ fn pictures() {
     let files: Vec<PathBuf> = std::env::var_os("ENCODECRAFT_SHOT_FILES").map(|files| std::env::split_paths(&files).collect()).unwrap_or_default();
     let mut renderer = Renderer::new();
     for language in ["de", "en"] {
-        let (app, mut fixture) = open(language);
+        let tools = tempfile::tempdir().expect("a temporary folder");
+        stand_ins(tools.path());
+        let (app, mut fixture) = open_with(language, tools.path());
         fixture.pixels_per_point(2.0).record_paint();
         let mut shoot = |fixture: &mut Fixture, name: &str| {
             fixture.settle();
@@ -211,6 +300,17 @@ fn pictures() {
         shoot(&mut fixture, "settings");
         fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
         app.borrow_mut().choose_preset("H.264, Full HD");
+        app.borrow_mut().fire(AppCommand::Download);
+        shoot(&mut fixture, "download");
+        fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
+        app.borrow_mut().watch(tools.path().join("Kamera"));
+        app.borrow_mut().fire(AppCommand::Watched);
+        shoot(&mut fixture, "watched");
+        fixture.key(egui::Key::Escape, egui::Modifiers::NONE).settle();
+        app.borrow_mut().save_to(tools.path().join("Filme"));
+        app.borrow_mut().download("https://example.com/song", true, false);
+        app.borrow_mut().download("https://example.com/slow", false, false);
+        std::thread::sleep(Duration::from_secs(1));
         app.borrow_mut().fire(AppCommand::Start);
         wait(
             &app,

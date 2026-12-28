@@ -84,6 +84,7 @@ pub enum Action {
     },
     /// Makes a finished item wait again.
     Retry(ItemId),
+    /// Stops converting the item, or keeps the queue from getting to it.
     Cancel(ItemId),
     ClearFinished,
     Start,
@@ -275,6 +276,10 @@ impl Queue {
                 {
                     state.putting_back = false;
                     control.cancel();
+                } else if let Ok(item) = state.find(id)
+                    && matches!(item.status, Status::Ready)
+                {
+                    item.status = Status::Cancelled { reached: 0.0 };
                 }
             }
             Action::ClearFinished => state.items.retain(|item| !matches!(item.status, Status::Done(_))),

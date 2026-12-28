@@ -8,6 +8,15 @@ pub enum AppCommand {
     /// Asks for files and puts them in the queue.
     #[command(label = "Add Files…", icon = "plus", default = "Cmd+O")]
     AddFiles,
+    /// Asks for the link of a video or sound and downloads it.
+    #[command(label = "Download from Link…", icon = "download", default = "Cmd+L")]
+    Download,
+    /// Asks for a folder whose new files are converted by themselves.
+    #[command(label = "Add Watched Folder…")]
+    Watch,
+    /// Asks what happens to the files in each watched folder.
+    #[command(label = "Watched Folders…")]
+    Watched,
     /// Asks which of the less common formats to offer.
     #[command(label = "Settings…", default = "Cmd+,")]
     Settings,

@@ -1,7 +1,8 @@
 use craft::settings::Settings as Stored;
 use encodecraft_core::OutputFormat;
-use encodecraft_queue::{Folder, Preset, built_in};
+use encodecraft_queue::{Folder, Preset, Watched, built_in};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 /// What the app keeps between runs, in its `config.toml`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -11,6 +12,7 @@ pub struct Prefs {
     pub output: Output,
     pub presets: Presets,
     pub formats: Formats,
+    pub watch: Watch,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -43,6 +45,20 @@ pub struct Formats {
     pub extra: Vec<OutputFormat>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Watch {
+    pub folders: Vec<WatchedFolder>,
+}
+
+/// A folder whose new files are converted by themselves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchedFolder {
+    pub folder: PathBuf,
+    /// The preset's name.
+    pub preset: String,
+}
+
 impl Stored for Prefs {
     const APP_ID: &'static str = crate::APP_ID;
     const SCHEMA_VERSION: u32 = 1;
@@ -61,9 +77,26 @@ impl Prefs {
 
     /// The preset newly added files get.
     pub fn preset(&self) -> Preset {
+        self.preset_or_first(&self.output.preset)
+    }
+
+    fn preset_or_first(&self, name: &str) -> Preset {
         let mut all = self.all_presets();
-        let at = all.iter().position(|preset| preset.name == self.output.preset).unwrap_or(0);
+        let at = all.iter().position(|preset| preset.name == name).unwrap_or(0);
         all.swap_remove(at)
+    }
+
+    /// The watched folders with their presets.
+    pub fn watched(&self) -> Vec<Watched> {
+        let watched = |entry: &WatchedFolder| Watched { folder: entry.folder.clone(), preset: self.preset_or_first(&entry.preset) };
+        self.watch.folders.iter().map(watched).collect()
+    }
+
+    /// Watches `folder` with the preset for new files.
+    pub fn watch(&mut self, folder: PathBuf) {
+        let preset = self.preset().name;
+        self.watch.folders.retain(|entry| entry.folder != folder);
+        self.watch.folders.push(WatchedFolder { folder, preset });
     }
 
     pub fn is_own(&self, name: &str) -> bool {

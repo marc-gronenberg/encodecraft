@@ -12,6 +12,7 @@ pub const KNOWS_HARDWARE: bool = cfg!(target_os = "macos");
 
 mod error;
 mod job;
+mod join;
 mod movie;
 mod ogg;
 mod picture;
@@ -23,6 +24,7 @@ mod video_out;
 
 pub use error::{Error, Result};
 pub use job::{Control, Job, Report, Warning, convert};
+pub use join::{join, sound_of};
 pub use settings::{Channels, Container, DnxProfile, HapProfile, OutputFormat, ProResProfile, RateChoice, Settings, Speed, VideoRate};
 pub use source::{AudioSummary, MediaInfo, VideoSummary, probe};
 pub use timing::FrameRate;

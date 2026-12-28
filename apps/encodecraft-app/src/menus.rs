@@ -77,6 +77,10 @@ fn build(ui: &Ui, host: &Host, language: &str, follow: Option<&SuiteFollow>, sta
         t("File"),
         vec![
             item(AppCommand::AddFiles),
+            item(AppCommand::Download),
+            Node::Separator,
+            item(AppCommand::Watch),
+            item(AppCommand::Watched),
             Node::Separator,
             item(AppCommand::ChooseFolder),
             item(AppCommand::BesideSource),

@@ -58,12 +58,34 @@ craft::ui::words! {
         save_preset: "encodecraft.savePreset" = "Save Preset";
         delete_preset: template "encodecraft.deletePreset" = "Delete the preset “{name}”?";
         delete: "encodecraft.delete" = "Delete";
-        quit_running: "encodecraft.quitRunning" = "A file is still being converted.";
+        quit_running: "encodecraft.quitRunning" = "A file is still being converted or downloaded.";
         quit_lost: "encodecraft.quitLost" = "If you quit now, the unfinished file is discarded.";
         quit: "encodecraft.quit" = "Quit";
-        keep_converting: "encodecraft.keepConverting" = "Keep Converting";
+        keep_converting: "encodecraft.keepConverting" = "Continue";
         settings_kept: template "encodecraft.settingsNotSaved" = "The settings could not be saved: {error}";
         settings_reset: "encodecraft.settingsReset" = "Some settings could not be read and are back at their defaults.";
+        download: "encodecraft.download" = "Download";
+        link: "encodecraft.link" = "Link";
+        download_what: "encodecraft.downloadWhat" = "Content";
+        with_picture: "encodecraft.withPicture" = "Video with sound";
+        sound_only: "encodecraft.soundOnly" = "Sound only";
+        afterwards: "encodecraft.afterwards" = "Then";
+        keep: "encodecraft.keep" = "Keep it as it is";
+        convert_with: template "encodecraft.convertWith" = "Convert it with “{preset}”";
+        downloads_go: template "encodecraft.downloadsGo" = "Downloads go to “{folder}”. Download only what you are allowed to.";
+        tools_missing: "encodecraft.toolsMissing" = "Downloading needs two free programs: yt-dlp and Deno.";
+        tools_offer: "encodecraft.toolsOffer" = "They are not part of EncodeCraft. EncodeCraft can get their official versions from GitHub, about 80 MB, and keep them in a folder of its own.";
+        tools_get: "encodecraft.toolsGet" = "Get Them";
+        tools_coming: "encodecraft.toolsComing" = "Getting yt-dlp and Deno…";
+        tools_failed: template "encodecraft.toolsFailed" = "yt-dlp and Deno could not be downloaded: {error}";
+        no_link: "encodecraft.noLink" = "This is not a link. It has to start with https://.";
+        page: "encodecraft.page" = "Reading the page…";
+        loading: "encodecraft.loading" = "Downloading";
+        downloading: template "encodecraft.downloading" = "Downloading {name}";
+        watched: "encodecraft.watched" = "Watched Folders";
+        watching: count "encodecraft.watching" = "{n} folder watched" | "{n} folders watched";
+        watch_added: template "encodecraft.watchAdded" = "New files in “{name}” are now converted by themselves. The results go to the folder “EncodeCraft” in it.";
+        watch_not: "encodecraft.watchNot" = "Do not watch any more";
         media: "encodecraft.media" = "Video and sound";
         language: "encodecraft.language" = "Language";
         view: "encodecraft.view" = "View";
@@ -85,6 +107,10 @@ craft::ui::words! {
         setting: template "encodecraftError.setting" = "A setting does not fit: {detail}";
         encode: template "encodecraftError.encode" = "Converting failed: {detail}";
         io: template "encodecraftError.io" = "Reading or writing failed: {detail}";
+        page: template "encodecraftError.page" = "The download failed: {detail}";
+        page_empty: "encodecraftError.pageEmpty" = "This page has nothing that can be downloaded.";
+        page_live: "encodecraftError.pageLive" = "This is a live stream. It can be downloaded once it is over.";
+        no_tool: "encodecraftError.noTool" = "yt-dlp is missing. Choose Download from Link again to get it.";
         other: template "encodecraftError.other" = "Converting failed: {detail}";
     }
 }

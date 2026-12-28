@@ -2869,8 +2869,10 @@ version = "0.1.0"
 dependencies = [
  "craft",
  "craft-i18n-build",
+ "dirs",
  "egui",
  "encodecraft-core",
+ "encodecraft-fetch",
  "encodecraft-queue",
  "image",
  "log",
@@ -2902,6 +2904,17 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "encodecraft-fetch"
+version = "0.1.0"
+dependencies = [
+ "encodecraft-core",
+ "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.27",
 ]

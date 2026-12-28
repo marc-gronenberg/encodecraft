@@ -48,11 +48,12 @@ impl Control {
         f32::from_bits(self.progress.load(Ordering::Relaxed))
     }
 
-    fn set(&self, done: f64) {
+    pub(crate) fn set(&self, done: f64) {
         self.progress.store((done as f32).to_bits(), Ordering::Relaxed);
     }
 
-    pub(crate) fn check(&self) -> Result<()> {
+    /// Fails once [`Control::cancel`] was called.
+    pub fn check(&self) -> Result<()> {
         if self.cancelled.load(Ordering::Relaxed) { Err(Error::Cancelled) } else { Ok(()) }
     }
 }

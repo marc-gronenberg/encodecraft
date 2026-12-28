@@ -1,6 +1,7 @@
 # German
 @id	language.name	Deutsch
 @plural	{n} file selected|{n} files selected	{n} Datei ausgewählt|{n} Dateien ausgewählt
+@plural	{n} folder watched|{n} folders watched	{n} Ordner überwacht|{n} Ordner überwacht
 @plural	{n} file waiting|{n} files waiting	{n} Datei wartet|{n} Dateien warten
 @plural	{n} file failed|{n} files failed	{n} Datei fehlgeschlagen|{n} Dateien fehlgeschlagen
 @plural	{n} s|{n} s	{n} s|{n} s
@@ -51,10 +52,8 @@
 	Save Preset	Vorgabe sichern
 	Delete the preset “{name}”?	Vorgabe „{name}“ löschen?
 	Delete	Löschen
-	A file is still being converted.	Eine Datei wird noch umgewandelt.
 	If you quit now, the unfinished file is discarded.	Wenn du jetzt beendest, wird die unfertige Datei verworfen.
 	Quit	Beenden
-	Keep Converting	Weiter umwandeln
 	The settings could not be saved: {error}	Die Einstellungen konnten nicht gesichert werden: {error}
 	Some settings could not be read and are back at their defaults.	Einige Einstellungen waren nicht lesbar und stehen wieder auf ihren Standardwerten.
 	Video and sound	Video und Ton
@@ -167,3 +166,33 @@
 	E-AC-3, for home cinema	E-AC-3, für das Heimkino
 	MPEG-2, for television	MPEG-2, für das Fernsehen
 	MPEG-4 in AVI, for old players	MPEG-4 in AVI, für alte Player
+	Download from Link…	Per Link herunterladen…
+	Add Watched Folder…	Überwachten Ordner hinzufügen…
+	Watched Folders…	Überwachte Ordner…
+	Download	Herunterladen
+	Link	Link
+	Video with sound	Video mit Ton
+	Sound only	Nur Ton
+	Then	Danach
+	Keep it as it is	So lassen, wie es ist
+	Convert it with “{preset}”	Mit „{preset}“ umwandeln
+	Downloads go to “{folder}”. Download only what you are allowed to.	Heruntergeladenes landet in „{folder}“. Lade nur herunter, was du darfst.
+	Downloading needs two free programs: yt-dlp and Deno.	Zum Herunterladen braucht es zwei kostenlose Programme: yt-dlp und Deno.
+	They are not part of EncodeCraft. EncodeCraft can get their official versions from GitHub, about 80 MB, and keep them in a folder of its own.	Sie gehören nicht zu EncodeCraft. EncodeCraft kann die offiziellen Versionen von GitHub laden, etwa 80 MB, und in einem eigenen Ordner aufbewahren.
+	Get Them	Laden
+	Getting yt-dlp and Deno…	yt-dlp und Deno werden geladen…
+	yt-dlp and Deno could not be downloaded: {error}	yt-dlp und Deno konnten nicht geladen werden: {error}
+	This is not a link. It has to start with https://.	Das ist kein Link. Er muss mit https:// beginnen.
+	Reading the page…	Die Seite wird gelesen…
+	Downloading	Wird heruntergeladen
+	Downloading {name}	{name} wird heruntergeladen
+	Watched Folders	Überwachte Ordner
+	New files in “{name}” are now converted by themselves. The results go to the folder “EncodeCraft” in it.	Neue Dateien in „{name}“ werden jetzt von selbst umgewandelt. Die Ergebnisse landen darin im Ordner „EncodeCraft“.
+	Do not watch any more	Nicht mehr überwachen
+	A file is still being converted or downloaded.	Eine Datei wird noch umgewandelt oder heruntergeladen.
+	Continue	Weitermachen
+	The download failed: {detail}	Das Herunterladen ist fehlgeschlagen: {detail}
+	This page has nothing that can be downloaded.	Auf dieser Seite gibt es nichts zum Herunterladen.
+	This is a live stream. It can be downloaded once it is over.	Das ist ein Livestream. Er lässt sich herunterladen, sobald er vorbei ist.
+	yt-dlp is missing. Choose Download from Link again to get it.	yt-dlp fehlt. Wähle noch einmal „Per Link herunterladen“, um es zu laden.
+	Content	Inhalt
