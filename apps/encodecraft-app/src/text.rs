@@ -20,6 +20,8 @@ pub fn format_name(format: OutputFormat) -> &'static str {
         OutputFormat::Apv => "APV",
         OutputFormat::Hap => "Hap",
         OutputFormat::MotionJpeg => "Motion JPEG",
+        OutputFormat::Mpeg2 => "MPEG-2",
+        OutputFormat::Mpeg4 => "MPEG-4 Part 2 (DivX, Xvid)",
         OutputFormat::Mp3 => "MP3",
         OutputFormat::M4a => "AAC (M4A)",
         OutputFormat::Wav => "WAV",

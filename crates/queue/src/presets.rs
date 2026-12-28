@@ -35,6 +35,8 @@ pub fn built_in() -> Vec<Preset> {
         preset("APV, for editing", OutputFormat::Apv, |_| {}),
         preset("Hap, for live shows", OutputFormat::Hap, |_| {}),
         preset("Motion JPEG, high quality", OutputFormat::MotionJpeg, |s| s.video_rate = VideoRate::Quality(8.0)),
+        preset("MPEG-2, for television", OutputFormat::Mpeg2, |s| s.audio_kbps = 384),
+        preset("MPEG-4 in AVI, for old players", OutputFormat::Mpeg4, |s| s.max_size = Some((720, 576))),
         preset("MP3, high quality", OutputFormat::Mp3, |s| s.audio_kbps = 320),
         preset("MP3, speech", OutputFormat::Mp3, |s| {
             s.audio_kbps = 96;

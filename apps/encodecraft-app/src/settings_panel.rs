@@ -195,6 +195,9 @@ fn container_name(container: Container) -> &'static str {
         Container::Mov => "MOV",
         Container::Mkv => "MKV",
         Container::WebM => "WebM",
+        Container::Ts => "MPEG-TS",
+        Container::Avi => "AVI",
+        Container::Mxf => "MXF",
     }
 }
 

@@ -1693,6 +1693,7 @@ name = "craft-media"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=20fd4642b0e15e0bec13282802b5d413b2cbfffd#20fd4642b0e15e0bec13282802b5d413b2cbfffd"
 dependencies = [
+ "jiff",
  "libc",
  "thiserror 2.0.27",
 ]

@@ -2,8 +2,8 @@ use crate::timing::FrameRate;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
-/// What a job writes. The sound of a movie follows from it: AAC in finished files, Opus in WebM, 24-bit PCM in
-/// files for editing.
+/// What a job writes. The sound of a movie follows from it and from the file type: AAC in finished files, but Opus
+/// in WebM, AC-3 beside MPEG-2 and MP3 beside MPEG-4 Part 2; 24-bit PCM in files for editing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -22,6 +22,10 @@ pub enum OutputFormat {
     Apv,
     Hap,
     MotionJpeg,
+    /// The format of DVDs and older broadcasts, up to 1920 by 1088 at the rates of television.
+    Mpeg2,
+    /// MPEG-4 Part 2, known from DivX and Xvid.
+    Mpeg4,
     Mp3,
     /// AAC in M4A.
     M4a,
@@ -45,6 +49,10 @@ pub enum Container {
     Mkv,
     #[serde(rename = "webm")]
     WebM,
+    /// MPEG-TS.
+    Ts,
+    Avi,
+    Mxf,
 }
 
 impl Container {
@@ -54,12 +62,15 @@ impl Container {
             Self::Mov => "mov",
             Self::Mkv => "mkv",
             Self::WebM => "webm",
+            Self::Ts => "ts",
+            Self::Avi => "avi",
+            Self::Mxf => "mxf",
         }
     }
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::H264,
         Self::Hevc,
         Self::ProRes,
@@ -69,6 +80,8 @@ impl OutputFormat {
         Self::Apv,
         Self::Hap,
         Self::MotionJpeg,
+        Self::Mpeg2,
+        Self::Mpeg4,
         Self::Mp3,
         Self::M4a,
         Self::Wav,
@@ -93,10 +106,14 @@ impl OutputFormat {
     /// The file types that can hold this video format, the usual one first; none for a sound format.
     pub fn containers(self) -> &'static [Container] {
         match self {
-            Self::H264 | Self::Hevc => &[Container::Mp4, Container::Mov, Container::Mkv],
+            Self::H264 | Self::Hevc => &[Container::Mp4, Container::Mov, Container::Mkv, Container::Ts],
             Self::Av1 => &[Container::Mp4, Container::Mkv, Container::WebM],
             Self::Vp9 => &[Container::WebM, Container::Mkv],
-            Self::ProRes | Self::DnxHr | Self::Apv | Self::Hap | Self::MotionJpeg => &[Container::Mov],
+            Self::ProRes | Self::DnxHr => &[Container::Mov, Container::Mxf],
+            Self::MotionJpeg => &[Container::Mov, Container::Avi],
+            Self::Apv | Self::Hap => &[Container::Mov],
+            Self::Mpeg2 => &[Container::Ts],
+            Self::Mpeg4 => &[Container::Avi],
             _ => &[],
         }
     }
@@ -104,7 +121,7 @@ impl OutputFormat {
     /// Whether [`Settings::video_rate`] applies, and whether it may be a bit rate.
     pub fn video_rate(self) -> RateChoice {
         match self {
-            Self::H264 | Self::Hevc | Self::Av1 | Self::Vp9 => RateChoice::QualityOrBitRate,
+            Self::H264 | Self::Hevc | Self::Av1 | Self::Vp9 | Self::Mpeg2 | Self::Mpeg4 => RateChoice::QualityOrBitRate,
             Self::MotionJpeg => RateChoice::Quality,
             _ => RateChoice::Fixed,
         }
@@ -117,7 +134,21 @@ impl OutputFormat {
 
     /// Whether [`Settings::audio_kbps`] applies.
     pub fn has_audio_rate(self) -> bool {
-        matches!(self, Self::H264 | Self::Hevc | Self::Av1 | Self::Vp9 | Self::Mp3 | Self::M4a | Self::Opus | Self::Vorbis | Self::Ac3 | Self::Eac3)
+        matches!(
+            self,
+            Self::H264
+                | Self::Hevc
+                | Self::Av1
+                | Self::Vp9
+                | Self::Mpeg2
+                | Self::Mpeg4
+                | Self::Mp3
+                | Self::M4a
+                | Self::Opus
+                | Self::Vorbis
+                | Self::Ac3
+                | Self::Eac3
+        )
     }
 }
 

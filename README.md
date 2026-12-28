@@ -10,17 +10,17 @@ and German. Downloads and watch folders are not built yet.
 
 | | |
 |---|---|
-| Reads | MP4, MOV, MKV, WebM with H.264, H.265, ProRes, VP8, VP9, AV1, DNxHR, APV, Hap or Motion JPEG; common audio files |
-| Writes | H.264 and H.265 (MP4, MOV, MKV), ProRes 422 (MOV), MP3, M4A, WAV, FLAC |
-| Writes, once switched on in the settings | AV1 (MP4, MKV, WebM), VP9 (WebM, MKV), DNxHR, APV, Hap, Motion JPEG (MOV), Opus, Vorbis, ALAC, AIFF, AC-3, E-AC-3 |
+| Reads | MP4, MOV, MKV, WebM with H.264, H.265, ProRes, VP8, VP9, AV1, DNxHR, APV or Motion JPEG; common audio files |
+| Writes | H.264 and H.265 (MP4, MOV, MKV, MPEG-TS), ProRes 422 (MOV, MXF), MP3, M4A, WAV, FLAC |
+| Writes, once switched on in the settings | AV1 (MP4, MKV, WebM), VP9 (WebM, MKV), DNxHR (MOV, MXF), APV and Hap (MOV), Motion JPEG (MOV, AVI), MPEG-2 (MPEG-TS), MPEG-4 Part 2 (AVI), Opus, Vorbis, ALAC, AIFF, AC-3, E-AC-3 |
 | Adjusts | file type, picture size, frame rate, quality or bit rate, speed, channels |
 
 On a Mac, H.264 and H.265 are made by its hardware encoder where that can do what is asked for: 8-bit BT.709 video,
 and constant quality only on Apple silicon. The built-in encoder does the rest, and everything on other systems.
 
 HDR video stays HDR in H.265, AV1, ProRes, APV and DNxHR HQX. The other formats refuse it with a message, because tone
-mapping is missing. Interlaced video is converted as it is, with a warning. MPEG-2, MPEG-4 Part 2, AVI, MXF and MPEG-TS
-can be neither read nor written yet.
+mapping is missing. Interlaced video is converted as it is, with a warning. MPEG-2, MPEG-4 Part 2, Hap, AVI, MXF and
+MPEG-TS are written but not read yet.
 
 ## Try it
 

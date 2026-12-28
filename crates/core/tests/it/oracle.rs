@@ -78,6 +78,29 @@ fn late_and_delayed_sound_stays_with_its_picture() {
     }
 }
 
+#[test]
+fn sound_and_picture_meet_in_every_file_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    let flash = "-f lavfi -i color=black:s=160x90:r=30000/1001:d=2,drawbox=c=white:t=fill:enable='between(t,1,1.02)'";
+    let beep = "-f lavfi -i aevalsrc=sin(6000*t)*between(t\\,1.001\\,1.04):s=48000:d=2";
+    if ffmpeg(at, &format!("{flash} {beep} -c:v libx264 -c:a pcm_s16le source.mov")).is_none() {
+        return;
+    }
+    for format in OutputFormat::ALL.into_iter().filter(|f| !UNKNOWN_TO_FFMPEG.contains(f)) {
+        for container in format.containers() {
+            let settings = Settings { container: Some(*container), ..Settings::new(format) };
+            let name = format!("{format:?}.{}", container.extension());
+            run(&Job { settings, ..job(&at.join("source.mov"), &name, format) });
+            let text = ffmpeg(at, &format!("-i {name} -vf blackdetect=d=0.1:pix_th=0.3 -af silencedetect=n=-30dB:d=0.1 -f null -")).unwrap();
+            let (seen, heard) = (number_after(&text, "black_end:"), number_after(&text, "silence_end:"));
+            println!("{name}: seen {seen}, heard {heard}");
+            // A transport stream starts with the start of its sound encoder, before the picture.
+            assert!((seen - heard).abs() < 0.004 && (seen - 1.0).abs() < 0.08, "{name}: seen {seen}, heard {heard}");
+        }
+    }
+}
+
 /// The formats this version of ffmpeg may not know; the crate's own decoder judges those.
 const UNKNOWN_TO_FFMPEG: [OutputFormat; 1] = [OutputFormat::Apv];
 

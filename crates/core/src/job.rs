@@ -1,7 +1,8 @@
-use crate::movie::Movie;
+use crate::movie::{Movie, SoundKind};
 use crate::picture::{fitted, prepare};
 use crate::sound::Sound;
 use crate::source::{Colour, Source, VideoTrack};
+use crate::timing::FrameRate;
 use crate::video_out::{VideoOut, target};
 use crate::{Container, Error, OutputFormat, Result, Settings, ogg};
 use craft_audio::{EncodeFormat, EncodeOptions, FileEncoder};
@@ -16,9 +17,9 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 /// Audio frames handled at a time.
 pub(crate) const BLOCK: usize = 4096;
 pub(crate) const AAC_RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350];
-const AC3_RATES: [u32; 3] = [48_000, 44_100, 32_000];
-const OPUS_RATES: [u32; 1] = [48_000];
-const MP3_RATES: [u32; 6] = [48_000, 44_100, 32_000, 24_000, 22_050, 16_000];
+pub(crate) const AC3_RATES: [u32; 3] = [48_000, 44_100, 32_000];
+pub(crate) const OPUS_RATES: [u32; 1] = [48_000];
+pub(crate) const MP3_RATES: [u32; 6] = [48_000, 44_100, 32_000, 24_000, 22_050, 16_000];
 
 /// One file to convert.
 #[derive(Clone, Debug)]
@@ -203,12 +204,8 @@ fn write_movie(source: &Source, settings: &Settings, file: File, control: &Contr
     // Ask for the sound first: a file whose sound cannot be read should fail before the long part.
     let container = settings.container().ok_or(Error::NoVideo)?;
     let sound = if source.has_audio {
-        let rates: &[u32] = match (container, settings.format.has_audio_rate()) {
-            (Container::WebM, _) => &OPUS_RATES,
-            (_, true) => &AAC_RATES,
-            (_, false) => &[],
-        };
-        Some(Sound::open(source, settings.channels, rates, 8)?)
+        let kind = SoundKind::of(settings.format, container);
+        Some(Sound::open(source, settings.channels, kind.rates, kind.most)?)
     } else {
         None
     };
@@ -217,6 +214,24 @@ fn write_movie(source: &Source, settings: &Settings, file: File, control: &Contr
         scope.spawn(move || decode(source, video, &send));
         encode_movie(video, sound, settings, container, file, control, frames)
     })
+}
+
+/// The largest picture and the frame rates of MPEG-2.
+const MPEG2_SIZE: (u32, u32) = (1920, 1088);
+const MPEG2_RATES: [(u32, u32); 8] = [(24_000, 1001), (24, 1), (25, 1), (30_000, 1001), (30, 1), (50, 1), (60_000, 1001), (60, 1)];
+
+/// `size`, made to fit where the format has a limit.
+fn most_size(format: OutputFormat, size: (u32, u32)) -> (u32, u32) {
+    if format == OutputFormat::Mpeg2 { fitted(size, Some(MPEG2_SIZE)) } else { size }
+}
+
+/// `rate`, or the nearest one the format has.
+fn usable_rate(format: OutputFormat, rate: FrameRate) -> FrameRate {
+    if format != OutputFormat::Mpeg2 {
+        return rate;
+    }
+    let off = |other: &FrameRate| (other.as_f64() - rate.as_f64()).abs();
+    MPEG2_RATES.into_iter().filter_map(|(num, den)| FrameRate::new(num, den)).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(rate)
 }
 
 fn encode_movie(
@@ -251,20 +266,20 @@ fn encode_movie(
     }
     let mut aspect = turned(video.pixel_aspect.or(first.sar).filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((1, 1)));
     let mut natural = turned((first.width(), first.height()));
-    // The Matroska writer has no field for pixels that are not square, so those are made square.
-    if matches!(container, Container::Mkv | Container::WebM) && aspect.0 != aspect.1 {
+    // The other file types, or their writers, have no field for pixels that are not square, so those are made square.
+    if !matches!(container, Container::Mp4 | Container::Mov | Container::Mxf) && aspect.0 != aspect.1 {
         natural.0 = (f64::from(natural.0) * f64::from(aspect.0) / f64::from(aspect.1)).round() as u32;
         aspect = (1, 1);
     }
-    let size = fitted(natural, settings.max_size);
+    let size = most_size(settings.format, fitted(natural, settings.max_size));
     let to = target(settings, size, colour);
-    let rate = settings.frame_rate.unwrap_or(video.frame_rate);
+    let rate = usable_rate(settings.format, settings.frame_rate.unwrap_or(video.frame_rate));
 
     let mut encoder = VideoOut::new(settings, to, rate, colour, aspect)?;
     let planes = prepare(first, video.turns, colour, to)?;
     let coded = encoder.first(&planes)?;
     let mut movie = Movie::start(&encoder, sound, settings, container, file, rate, colour, aspect)?;
-    movie.write_video(coded)?;
+    movie.write_video(coded, control)?;
     let total = ((video.end * rate.as_f64()).round() as i64).max(1);
     let seconds_of = |n: i64| n as f64 / rate.as_f64();
 
@@ -291,9 +306,8 @@ fn encode_movie(
             };
             let coded = encoder.encode(&planes, number)?;
             ready = Some(planes);
-            movie.write_video(coded)?;
+            movie.write_video(coded, control)?;
             number += 1;
-            movie.write_sound(seconds_of(number), control)?;
             control.set((number as f64 / total as f64).min(0.98));
         }
         match next {
@@ -311,7 +325,7 @@ fn encode_movie(
         }
     }
     drop(frames);
-    movie.write_video(encoder.finish()?)?;
+    movie.write_video(encoder.finish()?, control)?;
     movie.write_sound(f64::INFINITY, control)?;
     let sound_seconds = movie.sound_seconds();
     movie.finish(control)?;

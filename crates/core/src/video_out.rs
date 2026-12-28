@@ -5,9 +5,13 @@ use crate::source::Colour;
 use crate::timing::FrameRate;
 use crate::{DnxProfile, Error, HapProfile, OutputFormat, ProResProfile, Result, Settings, Speed, VideoRate};
 use craft_media::isobmff::{ApvConfig, Av1Config, AvcConfig, CodecConfig, ColorInfo, FourCc, HevcConfig, SampleEntry};
-use craft_video::{apv, av1, dnx, h264, hap, hevc, mjpeg, prores, vp9};
+use craft_media::mpegts::mux as mpegts;
+use craft_media::mxf::write::PictureCoding;
+use craft_video::{apv, av1, dnx, h264, hap, hevc, mjpeg, mpeg2, mpeg4, prores, vp9};
 use encodecraft_platform::{Codec, Config, HardwareEncoder, Packet, Rate};
 
+/// What stands before each unit of H.264 and H.265 in a stream.
+pub(crate) const START_CODE: [u8; 4] = [0, 0, 0, 1];
 /// The matrix a JPEG picture always has.
 const JPEG_MATRIX: u16 = 6;
 /// Parts of a Hap picture that players unpack side by side.
@@ -32,6 +36,8 @@ enum Encoder {
     Apv(Box<apv::Encoder>),
     Hap(hap::Encoder, HapProfile),
     Jpeg(mjpeg::Encoder),
+    Mpeg2(Box<mpeg2::Encoder>),
+    Mpeg4(Box<mpeg4::Encoder>),
 }
 
 pub(crate) struct VideoOut {
@@ -97,6 +103,7 @@ impl VideoOut {
     pub fn delay(&self) -> usize {
         match &self.encoder {
             Encoder::H264(e) => e.delay(),
+            Encoder::Mpeg2(_) => 1,
             _ => 0,
         }
     }
@@ -117,7 +124,7 @@ impl VideoOut {
             Encoder::H264(e) => SampleEntry::avc(AvcConfig::parse(&e.avcc()).map_err(encode_error)?, width, height),
             Encoder::Hevc(e) => SampleEntry::hevc(HevcConfig::parse(&e.hvcc()).map_err(encode_error)?, width, height),
             Encoder::Av1(e) => SampleEntry::av1(Av1Config::parse(&e.av1c()).map_err(encode_error)?, width, height),
-            Encoder::Vp9(_) => return Err(Error::Unsupported("VP9 in this file type".into())),
+            Encoder::Vp9(_) | Encoder::Mpeg2(_) | Encoder::Mpeg4(_) => return Err(Error::Unsupported("this format in this file type".into())),
             Encoder::ProRes(e) => SampleEntry::prores(FourCc(e.config().profile.fourcc()), width, height),
             Encoder::Dnx(_) => SampleEntry::dnx(FourCc(*b"AVdh"), width, height),
             Encoder::Apv(e) => SampleEntry::apv(ApvConfig::parse(&e.decoder_config_record()).map_err(encode_error)?, width, height),
@@ -153,6 +160,48 @@ impl VideoOut {
             Encoder::Av1(e) => Ok(("V_AV1", e.av1c())),
             Encoder::Vp9(_) => Ok(("V_VP9", Vec::new())),
             _ => Err(Error::Unsupported("this format in a Matroska file".into())),
+        }
+    }
+
+    /// What MPEG-TS calls the codec, and what goes before each key picture there: the headers other files keep apart.
+    pub fn transport(&self) -> Result<(mpegts::Codec, Vec<u8>)> {
+        if matches!(self.encoder, Encoder::Mpeg2(_)) {
+            return Ok((mpegts::Codec::Mpeg2Video, Vec::new()));
+        }
+        let (codec, record) = self.matroska()?;
+        let (codec, units) = if codec == "V_MPEG4/ISO/AVC" {
+            let config = AvcConfig::parse(&record).map_err(encode_error)?;
+            (mpegts::Codec::H264, config.sps.into_iter().chain(config.pps).collect::<Vec<_>>())
+        } else {
+            let config = HevcConfig::parse(&record).map_err(encode_error)?;
+            (mpegts::Codec::Hevc, config.arrays.into_iter().flat_map(|a| a.nalus).collect())
+        };
+        Ok((codec, units.iter().flat_map(|unit| [&START_CODE, &unit[..]].concat()).collect()))
+    }
+
+    /// The FourCC of the pictures in AVI.
+    pub fn avi(&self) -> Result<[u8; 4]> {
+        match &self.encoder {
+            // Not `XVID`: some decoders read that as the name of the encoder and imitate its rounding.
+            Encoder::Mpeg4(_) => Ok(*b"FMP4"),
+            Encoder::Jpeg(_) => Ok(*b"MJPG"),
+            _ => Err(Error::Unsupported("this format in an AVI file".into())),
+        }
+    }
+
+    /// The pictures as MXF describes them.
+    pub fn mxf(&self) -> Result<PictureCoding> {
+        match &self.encoder {
+            Encoder::Dnx(e) => Ok(PictureCoding::Vc3 { cid: e.config().profile.cid() }),
+            Encoder::ProRes(e) => Ok(PictureCoding::ProRes {
+                profile: match e.config().profile {
+                    prores::Profile::Proxy => 1,
+                    prores::Profile::Lt => 2,
+                    prores::Profile::Standard => 3,
+                    _ => 4,
+                },
+            }),
+            _ => Err(Error::Unsupported("this format in an MXF file".into())),
         }
     }
 
@@ -204,6 +253,17 @@ impl VideoOut {
                 whole(e.encode(&frame).map_err(encode_error)?)
             }
             Encoder::Hap(e, _) => whole(e.encode_rgba(&rgba(p, self.colour.matrix)).map_err(encode_error)?),
+            Encoder::Mpeg2(e) => {
+                let [y, cb, cr] = bytes(p);
+                let frame = mpeg2::YuvFrame { y: &y, cb: &cb, cr: &cr, y_stride: strides.0, c_stride: strides.1 };
+                e.encode(&frame, number).map_err(encode_error)?.into_iter().map(from_mpeg2).collect()
+            }
+            Encoder::Mpeg4(e) => {
+                let [y, u, v] = bytes(p);
+                let frame = mpeg4::YuvFrame { y: &y, u: &u, v: &v, y_stride: strides.0, uv_stride: strides.1 };
+                let packet = e.encode(&frame).map_err(encode_error)?;
+                vec![Coded { data: packet.data, shown: number, key: packet.keyframe }]
+            }
             Encoder::Jpeg(e) => whole(e.encode(p.width, p.height, 4, &rgba(p, self.colour.matrix)).map_err(encode_error)?),
         })
     }
@@ -212,6 +272,7 @@ impl VideoOut {
         Ok(match &mut self.encoder {
             Encoder::Hardware(e, _) => e.flush().map_err(Error::Encode)?.into_iter().map(from_hardware).collect(),
             Encoder::H264(e) => e.flush().into_iter().map(coded).collect(),
+            Encoder::Mpeg2(e) => e.flush().into_iter().map(from_mpeg2).collect(),
             _ => Vec::new(),
         })
     }
@@ -222,6 +283,10 @@ fn variant(profile: HapProfile) -> hap::Variant {
         HapProfile::Hap => hap::Variant::Hap,
         HapProfile::HapQ => hap::Variant::HapQ,
     }
+}
+
+fn from_mpeg2(p: mpeg2::Packet) -> Coded {
+    Coded { data: p.data, shown: p.pts, key: p.keyframe }
 }
 
 fn coded(p: h264::Packet) -> Coded {
@@ -327,6 +392,25 @@ fn encoder(settings: &Settings, to: Target, rate: FrameRate, colour: Colour, asp
         OutputFormat::MotionJpeg => {
             let cfg = mjpeg::EncoderConfig { quality: scaled(quality, 100.0, 30.0), subsampling: mjpeg::ChromaSubsampling::S422 };
             Encoder::Jpeg(mjpeg::Encoder::new(cfg).map_err(encode_error)?)
+        }
+        OutputFormat::Mpeg2 => {
+            let mut cfg = mpeg2::EncoderConfig::new(width, height, rate.num(), rate.den());
+            cfg.gop_size = (rate.as_f64() / 2.0).round() as u32;
+            cfg.rate = match settings.video_rate {
+                VideoRate::Quality(q) => mpeg2::RateControl::Quantiser(scaled(q, 1.0, 12.0)),
+                VideoRate::Average(kbps) => mpeg2::RateControl::Abr { kbps },
+            };
+            Encoder::Mpeg2(Box::new(mpeg2::Encoder::new(cfg).map_err(encode_error)?))
+        }
+        OutputFormat::Mpeg4 => {
+            let mut cfg = mpeg4::EncoderConfig::new(width, height, rate.num(), rate.den());
+            cfg.keyint = keyint;
+            cfg.rate = match settings.video_rate {
+                VideoRate::Quality(q) => mpeg4::RateControl::Quant(scaled(q, 1.0, 12.0)),
+                VideoRate::Average(kbps) => mpeg4::RateControl::Bitrate { kbps },
+            };
+            cfg.color = Some(mpeg4::ColorConfig { primaries: colour.primaries, transfer: colour.transfer, matrix: colour.matrix, full_range: false });
+            Encoder::Mpeg4(Box::new(mpeg4::Encoder::new(cfg).map_err(encode_error)?))
         }
         OutputFormat::Hevc => {
             let mut cfg = hevc::EncoderConfig::new(width, height, rate.num(), rate.den());

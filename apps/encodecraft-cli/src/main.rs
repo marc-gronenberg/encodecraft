@@ -29,11 +29,11 @@ enum Command {
 #[derive(clap::Args)]
 struct ConvertArgs {
     input: PathBuf,
-    /// What to write: h264, hevc, prores, av1, vp9, dnxhr, apv, hap, motion-jpeg, mp3, m4a, wav, flac, opus,
+    /// What to write: h264, hevc, prores, av1, vp9, dnxhr, apv, hap, motion-jpeg, mpeg2, mpeg4, mp3, m4a, wav, flac, opus,
     /// vorbis, alac, aiff, ac3 or eac3
     #[arg(short, long, value_parser = known::<OutputFormat>)]
     format: OutputFormat,
-    /// The file type of a movie, where the format has a choice: mp4, mov, mkv or webm
+    /// The file type of a movie, where the format has a choice: mp4, mov, mkv, webm, ts, avi or mxf
     #[arg(long, value_parser = known::<Container>)]
     container: Option<Container>,
     /// Where to write; by default beside the source, with the format's extension
